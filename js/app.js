@@ -3,10 +3,20 @@ import { Board, piecesToFenBoard, parseFenBoard } from "./board.js";
 import { Engine, winPercent, formatScore } from "./engine.js";
 
 const $ = (id) => document.getElementById(id);
+const embed = document.documentElement.classList.contains("embed"); // running in the chess.com panel
+
+// Saved state lives in extension storage, so the panel and the full tab share it.
+const saved = await chrome.storage.local.get(null);
 const store = {
-  get(k, d) { try { const v = localStorage.getItem("sfl." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem("sfl." + k, JSON.stringify(v)); } catch {} },
+  get(k, d) { const v = saved["sfl." + k]; return v === undefined ? d : v; },
+  set(k, v) { saved["sfl." + k] = v; chrome.storage.local.set({ ["sfl." + k]: v }); },
 };
+try { // carry over anything saved by version 1.0
+  for (const key of Object.keys(localStorage).filter((x) => x.startsWith("sfl."))) {
+    if (saved[key] === undefined) store.set(key.slice(4), JSON.parse(localStorage.getItem(key)));
+    localStorage.removeItem(key);
+  }
+} catch {}
 
 // ---------------------------------------------------------------- setup
 const sprite = await fetch("assets/pieces.svg").then((r) => r.text());
@@ -61,6 +71,7 @@ function syncEvalBarOrientation() {
 }
 
 // ---------------------------------------------------------------- engine status
+let engineState = { engine: "", label: "Engine starts when you need it" };
 engine.onStatus = (s) => {
   const dot = $("engine-dot");
   if (s === "ready") {
@@ -73,13 +84,49 @@ engine.onStatus = (s) => {
     dot.className = "dot loading";
     $("engine-label").textContent = s;
   }
+  engineState = { engine: dot.className.slice(4), label: $("engine-label").textContent };
+  tellPanel();
 };
+
+// ---- talking to the panel around us on chess.com
+function tellPanel(msg = { type: "state", mode, ...engineState }) {
+  if (embed) parent.postMessage(msg, "*");
+}
+let panelOpen = true;
+const asleep = () => !panelOpen || document.hidden;
+function onSleepChange() {
+  if (mode !== "analyze" || an.reviewing) return; // a review or a game keeps going
+  if (asleep()) { analysisToken++; engine.stop(); }
+  else if (ed.active) edUpdate();
+  else startLiveAnalysis();
+}
+if (embed) {
+  $("pgn-input").placeholder = "Paste a game (PGN) or position (FEN), or just move a piece on the board";
+  document.addEventListener("visibilitychange", onSleepChange);
+  addEventListener("message", (e) => {
+    if (e.source !== parent || !e.data || !e.data.sfl) return;
+    const { type, value } = e.data;
+    if (type === "mode") setMode(value);
+    else if (type === "settings") $("settings-btn").click();
+    else if (type === "full") {
+      saveSession(true).then(() => {
+        chrome.runtime.sendMessage({ type: "full-tab" });
+        tellPanel({ type: "popped-out" });
+      });
+    } else if (type === "visible" && value !== panelOpen) { panelOpen = value; onSleepChange(); }
+  });
+}
 
 const settings = store.get("settings", null) || {
   threads: Math.max(1, Math.min(32, (navigator.hardwareConcurrency || 4) - 1)),
   hash: 256,
 };
-const engineReady = engine.init(settings).catch((e) => engine.onStatus("Engine error: " + e.message));
+let engineStart = null;
+function engineReady() {
+  return (engineStart ||= engine.init(settings, embed).catch((e) => engine.onStatus("Engine error: " + e.message)));
+}
+engine.onLost = () => { engineStart = null; };
+if (!embed) engineReady(); // the panel waits until there's something to analyze
 
 // ---------------------------------------------------------------- tabs
 document.querySelectorAll(".tab").forEach((t) =>
@@ -104,6 +151,42 @@ function setMode(m) {
     else renderAnalysis();
   }
   syncEvalBarOrientation();
+  saveSession();
+  tellPanel();
+}
+
+// Remember what's on the Analyze board, so moving to another chess.com page
+// (which reloads the panel) or to the full tab picks up where you were.
+let sessionTimer;
+function saveSession(now = false) {
+  clearTimeout(sessionTimer);
+  if (!now) { sessionTimer = setTimeout(() => saveSession(true), 150); return; }
+  sessionTimer = null;
+  const { startFen, headers, mainline, line, cur, orientation, review } = an;
+  const data = {
+    mode, startFen, headers, mainline, line, cur, orientation, review,
+    editor: ed.active ? { pieces: mode === "analyze" ? board.getPiecesMap() : ed.saved, turn: ed.turn, castling: ed.castling } : null,
+  };
+  saved["sfl.session"] = data;
+  return chrome.storage.local.set({ "sfl.session": data });
+}
+addEventListener("pagehide", () => { if (sessionTimer) saveSession(true); });
+
+function restoreSession() {
+  const s = store.get("session", null);
+  if (!s) return embed ? "analyze" : "play";
+  const { mode: m, editor, ...rest } = s;
+  Object.assign(an, rest);
+  if (an.mainline.length) $("load-card").classList.add("collapsed");
+  if (an.review) { renderSummary(); drawGraph(); }
+  if (editor) {
+    ed.saved = editor.pieces || {};
+    openEditor(currentFen());
+    Object.assign(ed, { turn: editor.turn, castling: editor.castling });
+    board.setPiecesMap(ed.saved);
+    if (m === "play") board.setEditor(null);
+  }
+  return m;
 }
 
 // ================================================================= PLAY
@@ -130,8 +213,8 @@ document.querySelectorAll("#color-seg button").forEach((b) =>
 );
 
 $("start-btn").addEventListener("click", startGame);
-$("newgame-btn").addEventListener("click", () => {
-  if (play.active && !play.result && play.game.history().length > 0 && !confirm("Abandon the current game?")) return;
+$("newgame-btn").addEventListener("click", async () => {
+  if (play.active && !play.result && play.game.history().length > 0 && !(await ask("Abandon the current game?", "Abandon"))) return;
   play.token++;
   engine.stop();
   play.active = false;
@@ -139,9 +222,9 @@ $("newgame-btn").addEventListener("click", () => {
   savePlay();
   renderPlay();
 });
-$("resign-btn").addEventListener("click", () => {
+$("resign-btn").addEventListener("click", async () => {
   if (!play.active || play.result) return;
-  if (!confirm("Resign this game?")) return;
+  if (!(await ask("Resign this game?", "Resign")) || !play.active || play.result) return;
   play.token++;
   engine.stop();
   finishGame({ text: "You resigned — Stockfish wins", outcome: "loss", pgnResult: play.color === "w" ? "0-1" : "1-0" });
@@ -201,7 +284,7 @@ function afterPlayMove() {
 async function maybeEngineMove() {
   if (mode !== "play" || !play.active || play.result) return;
   if (play.game.turn() === play.color) return;
-  await engineReady;
+  await engineReady();
   const token = ++play.token;
   play.thinking = true;
   renderPlay();
@@ -280,7 +363,7 @@ function buildPlayPgn() {
   if (start !== DEFAULT_POSITION) { pgnGame.setHeader("SetUp", "1"); pgnGame.setHeader("FEN", start); }
   for (const m of hist) pgnGame.move(m.san);
   const sf = play.strength === "max" ? "Stockfish 19 (max)" : `Stockfish 19 (${play.strength})`;
-  pgnGame.setHeader("Event", "Stockfish Lab game");
+  pgnGame.setHeader("Event", "ChessCraft game");
   pgnGame.setHeader("Date", new Date().toISOString().slice(0, 10).replace(/-/g, "."));
   pgnGame.setHeader("White", play.color === "w" ? "You" : sf);
   pgnGame.setHeader("Black", play.color === "b" ? "You" : sf);
@@ -554,9 +637,10 @@ async function startLiveAnalysis() {
   const token = ++analysisToken;
   an.lines = [];
   drawLines();
-  if (an.reviewing) return; // the review owns the engine
+  if (an.reviewing || asleep()) return; // the review owns the engine
   if (!$("engine-toggle").checked) { engine.stop(); return; }
   const fen = currentFen();
+  if (untouched()) { engine.stop(); return; }
   const c = chessFromFen(fen);
   if (c.isGameOver()) {
     engine.stop();
@@ -565,14 +649,19 @@ async function startLiveAnalysis() {
     drawLines();
     return;
   }
-  await engineReady;
+  await engineReady();
   if (token !== analysisToken) return;
-  engine.search(fen, { infinite: true, multipv: +$("multipv-sel").value }, (lines) => {
+  engine.search(fen, { ...LIVE, multipv: +$("multipv-sel").value }, (lines) => {
     if (token !== analysisToken) return;
     an.lines = lines;
     if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; if (token === analysisToken) drawLines(); }); }
   });
 }
+// In the panel, don't spin up the engine just because chess.com was opened.
+function untouched() { return embed && !an.line.length && an.startFen === DEFAULT_POSITION; }
+// A full tab thinks until you move on. The panel stops after a while, since it
+// sits on every chess.com page.
+const LIVE = embed ? { movetime: 20000 } : { infinite: true };
 function setEvalText(t) { $("evalbar-text").textContent = t; }
 
 function pvToSan(fen, pv, max = 14) {
@@ -605,6 +694,11 @@ function drawLines() {
   }
   if (an.reviewing) { el.innerHTML = `<div class="muted">Engine busy with the game review…</div>`; return; }
   const lines = an.lines;
+  if (untouched()) {
+    setEvalBar(0, null);
+    board.setArrows([]);
+    return;
+  }
   if (!lines.length) {
     el.innerHTML = `<div class="muted">Thinking…</div>`;
     $("depth-info").textContent = "";
@@ -659,6 +753,7 @@ function renderAnalysis() {
     $("game-title").textContent = an.mainline.length ? `Game · ${an.mainline.length} plies` : an.startFen === DEFAULT_POSITION ? "Starting position" : "Custom position";
   }
 
+  document.documentElement.classList.toggle("untouched", untouched());
   const d = divergeIndex();
   $("variation-bar").classList.toggle("hidden", d === null || !an.mainline.length);
 
@@ -672,6 +767,7 @@ function renderAnalysis() {
   renderFeedback(d);
   renderGraphCursor();
   startLiveAnalysis();
+  saveSession();
 }
 
 const CLS_INFO = {
@@ -770,7 +866,7 @@ function cancelReview() {
 
 async function runReview() {
   if (!an.mainline.length) { toast("Load a game with moves first"); return; }
-  await engineReady;
+  await engineReady();
   const token = ++reviewToken;
   analysisToken++;
   an.reviewing = true;
@@ -976,6 +1072,7 @@ function edValidate(pos, fen) {
 
 function edUpdate() {
   if (!ed.active || mode !== "analyze") return;
+  saveSession();
   const pos = board.getPiecesMap();
   document.querySelectorAll(".castle-grid input").forEach((cb) => {
     const ok = castleOk(pos, cb.dataset.c);
@@ -998,10 +1095,11 @@ function edUpdate() {
   if (c.isGameOver()) $("ed-play").disabled = true;
   if (c.isCheckmate()) { engine.stop(); out.innerHTML = `<b>Checkmate</b> — ${c.turn() === "w" ? "Black" : "White"} has won.`; setEvalBar(null, c.turn() === "w" ? -1 : 1); return; }
   if (c.isStalemate()) { engine.stop(); out.innerHTML = `<b>Stalemate</b> — it's a draw.`; setEvalBar(0, null); return; }
+  if (asleep()) return;
   out.innerHTML = `<span class="muted">Thinking…</span>`;
-  engineReady.then(() => {
+  engineReady().then(() => {
     if (token !== analysisToken) return;
-    engine.search(fen, { infinite: true, multipv: 1 }, (lines) => {
+    engine.search(fen, { ...LIVE, multipv: 1 }, (lines) => {
       if (token !== analysisToken || !ed.active) return;
       const l = lines[0];
       if (!l || !l.pv.length) return;
@@ -1047,9 +1145,9 @@ $("ed-done").addEventListener("click", () => {
   $("game-pick").classList.add("hidden");
   setGame({ startFen: fen, headers: {}, moves: [] });
 });
-$("ed-play").addEventListener("click", () => {
+$("ed-play").addEventListener("click", async () => {
   const fen = edFen();
-  if (play.active && !play.result && play.game.history().length > 0 && !confirm("Abandon your current game against Stockfish?")) return;
+  if (play.active && !play.result && play.game.history().length > 0 && !(await ask("Abandon your current game against Stockfish?", "Abandon"))) return;
   closeEditor();
   play.token++;
   play.active = false;
@@ -1067,7 +1165,7 @@ $("ed-play").addEventListener("click", () => {
 
 // ================================================================= SETTINGS
 $("settings-btn").addEventListener("click", async () => {
-  await engineReady;
+  await engineReady();
   $("set-flavor").textContent = engine.flavor || "–";
   const max = engine.maxThreads || 1;
   const ti = $("threads-in");
@@ -1099,6 +1197,18 @@ $("settings-save").addEventListener("click", async () => {
 function esc(s) {
   return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
+// In-page confirm: Chrome blocks confirm() inside a frame on another site.
+function ask(question, yes) {
+  $("ask-text").textContent = question;
+  $("ask-yes").textContent = yes;
+  $("ask-modal").classList.remove("hidden");
+  $("ask-yes").focus();
+  return new Promise((resolve) => {
+    const close = (v) => { $("ask-modal").classList.add("hidden"); resolve(v); };
+    $("ask-yes").onclick = () => close(true);
+    $("ask-no").onclick = () => close(false);
+  });
+}
 let toastTimer;
 function toast(msg) {
   const t = $("toast");
@@ -1112,8 +1222,9 @@ function toast(msg) {
 restorePlay();
 board.setOrientation(play.orientation);
 syncEvalBarOrientation();
-renderPlay();
-maybeEngineMove();
+if (restoreSession() === "analyze") setMode("analyze");
+else { renderPlay(); maybeEngineMove(); }
+tellPanel();
 
 // expose for debugging / tests
-window.__sfl = { engine, play, an, loadText, runReview, setMode };
+window.__sfl = { engine, play, an, ed, board, loadText, runReview, setMode };

@@ -2,15 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Stockfish Lab</title>
+  <title>ChessCraft</title>
   <link rel="icon" href="icons/icon32.png">
+  <script src="js/boot.js"></script>
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
   <div id="sprite-holder"></div>
 
   <header class="topbar">
-    <div class="brand"><img src="icons/icon48.png" alt=""><span>Stockfish Lab</span></div>
+    <div class="brand"><img src="icons/icon48.png" alt=""><span>ChessCraft</span></div>
     <nav class="tabs">
       <button class="tab active" data-mode="play">Play</button>
       <button class="tab" data-mode="analyze">Analyze</button>
@@ -18,7 +19,7 @@
     <div class="engine-chip" id="engine-chip" title="Engine status">
       <span class="dot" id="engine-dot"></span><span id="engine-label">Loading engine…</span>
     </div>
-    <button class="icon-btn" id="settings-btn" title="Engine settings">⚙</button>
+    <button class="icon-btn" id="settings-btn" title="Engine settings" aria-label="Engine settings"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button>
   </header>
 
   <main class="layout">
@@ -31,12 +32,12 @@
         <div id="board"></div>
       </div>
       <div class="board-controls">
-        <button class="ctl" id="nav-first" title="Start (↑)">⏮</button>
-        <button class="ctl" id="nav-prev" title="Back (←)">◀</button>
-        <button class="ctl" id="nav-next" title="Forward (→)">▶</button>
-        <button class="ctl" id="nav-last" title="End (↓)">⏭</button>
+        <button class="ctl" id="nav-first" title="Start (↑)" aria-label="Start"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4v12M15 5l-6 5 6 5"/></svg></button>
+        <button class="ctl" id="nav-prev" title="Back (←)" aria-label="Back"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 5l-6 5 6 5"/></svg></button>
+        <button class="ctl" id="nav-next" title="Forward (→)" aria-label="Forward"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5l6 5-6 5"/></svg></button>
+        <button class="ctl" id="nav-last" title="End (↓)" aria-label="End"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M15 4v12M5 5l6 5-6 5"/></svg></button>
         <span class="spacer"></span>
-        <button class="ctl" id="flip-btn" title="Flip board (F)">⇅ Flip</button>
+        <button class="ctl" id="flip-btn" title="Flip board (F)" aria-label="Flip board"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 16V4.5M3.5 7.5l3-3 3 3M13.5 4v11.5M10.5 12.5l3 3 3-3"/></svg></button>
       </div>
     </section>
 
@@ -54,7 +55,7 @@
           <div>
             <label class="field-label" for="strength-sel">Engine strength</label>
             <select id="strength-sel">
-              <option value="max" selected>Maximum (full strength)</option>
+              <option value="max" selected>Maximum</option>
               <option value="3000">Limited · 3000 Elo</option>
               <option value="2700">Limited · 2700 Elo</option>
               <option value="2400">Limited · 2400 Elo</option>
@@ -91,7 +92,7 @@
         <div class="movelist" id="play-moves"></div>
         <div class="result hidden" id="play-result"></div>
         <div class="btn-row">
-          <button id="takeback-btn">↶ Take back</button>
+          <button id="takeback-btn">Take back</button>
           <button id="resign-btn" class="danger">Resign</button>
           <button id="review-btn" class="primary hidden">Review game</button>
           <button id="newgame-btn">New game</button>
@@ -122,7 +123,7 @@
         <div class="card-head">
           <div class="game-title" id="game-title">Starting position</div>
           <div class="head-actions">
-            <button class="small" id="edit-btn" title="Add, remove or move pieces freely">✎ Edit board</button>
+            <button class="small" id="edit-btn" title="Add, remove or move pieces freely">Edit board</button>
             <button class="small" id="copy-fen">Copy FEN</button>
             <button class="small" id="copy-pgn">Copy PGN</button>
           </div>
@@ -150,9 +151,9 @@
           <h3>Game review</h3>
           <div class="head-actions">
             <select id="review-depth">
-              <option value="12">Fast (depth 12)</option>
-              <option value="16" selected>Standard (depth 16)</option>
-              <option value="20">Deep (depth 20)</option>
+              <option value="12" title="Depth 12">Fast</option>
+              <option value="16" selected title="Depth 16">Standard</option>
+              <option value="20" title="Depth 20">Deep</option>
             </select>
             <button class="primary small" id="review-run">Run review</button>
           </div>
@@ -170,8 +171,8 @@
         <p class="muted hint">Pick a piece and click squares to place it (click again to remove). Drag pieces anywhere, drag them off the board or right-click to delete.</p>
         <div class="palette" id="palette"></div>
         <div class="tool-row">
-          <button class="tool active" data-tool="move" title="Drag pieces around">✋ Move</button>
-          <button class="tool" data-tool="erase" title="Click pieces to delete them">⌫ Eraser</button>
+          <button class="tool active" data-tool="move" title="Drag pieces around">Move</button>
+          <button class="tool" data-tool="erase" title="Click pieces to delete them">Eraser</button>
           <span class="spacer"></span>
           <button class="small" id="ed-start">Start position</button>
           <button class="small" id="ed-clear">Clear</button>
@@ -226,6 +227,16 @@
       <div class="btn-row right">
         <button id="settings-cancel">Cancel</button>
         <button class="primary" id="settings-save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="ask-modal" role="alertdialog" aria-labelledby="ask-text">
+    <div class="modal-box">
+      <h3 id="ask-text"></h3>
+      <div class="btn-row right">
+        <button id="ask-no">Cancel</button>
+        <button class="primary" id="ask-yes"></button>
       </div>
     </div>
   </div>

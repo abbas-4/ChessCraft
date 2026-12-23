@@ -1,31 +1,61 @@
-// Thin UCI wrapper around the Stockfish WASM worker.
+// Thin UCI wrapper around the Stockfish WASM worker. In a full tab the worker
+// runs right here; in the chess.com panel it runs in the offscreen page.
 // One search runs at a time; starting a new one stops the old one first.
 
 export class Engine {
   constructor() {
-    this.worker = null;
+    this.post = null;       // sends a UCI command to the engine
     this.flavor = null;
     this.waiters = [];      // [{test, resolve}]
     this.current = null;    // running search job
     this.queued = null;     // next search job
     this.options = {};
     this.onStatus = () => {};
+    this.onLost = () => {}; // the offscreen engine went away
   }
 
-  async init({ threads, hash } = {}) {
-    const threaded = self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
-    const file = threaded ? "engine/stockfish-19.js" : "engine/stockfish-19-lite-single.js";
+  async init({ threads, hash } = {}, remote = false) {
+    this.onStatus("Loading engine…");
+    const threaded = remote ? await this._connectRemote() : this._startLocal();
     this.flavor = threaded ? "Stockfish 19 (full NNUE, multi-threaded)" : "Stockfish 19 lite (single-threaded fallback)";
     this.threaded = threaded;
-    this.onStatus("Loading engine…");
-    this.worker = new Worker(file);
-    this.worker.onmessage = (e) => this._line(String(e.data));
-    this.worker.onerror = (e) => this.onStatus("Engine error: " + (e.message || e));
     this._send("uci");
     await this._wait((l) => l === "uciok");
     this.maxThreads = threaded ? Math.max(1, navigator.hardwareConcurrency || 4) : 1;
     await this.configure({ threads, hash });
     this.onStatus("ready");
+  }
+
+  _startLocal() {
+    const threaded = self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
+    const worker = new Worker(threaded ? "engine/stockfish-19.js" : "engine/stockfish-19-lite-single.js");
+    worker.onmessage = (e) => this._line(String(e.data));
+    worker.onerror = (e) => this.onStatus("Engine error: " + (e.message || e));
+    this.post = (cmd) => worker.postMessage(cmd);
+    return threaded;
+  }
+
+  async _connectRemote() {
+    const r = await chrome.runtime.sendMessage({ type: "engine-host" });
+    if (!r || !r.ok) throw new Error((r && r.error) || "couldn't start");
+    return new Promise((resolve, reject) => {
+      const port = chrome.runtime.connect({ name: "engine" });
+      port.onMessage.addListener((m) => {
+        if (m.hello) { this.post = (cmd) => port.postMessage({ cmd }); resolve(m.threaded); }
+        else if (m.error) this.onStatus("Engine error: " + m.error);
+        else this._line(m.line);
+      });
+      port.onDisconnect.addListener(() => {
+        void chrome.runtime.lastError;
+        reject(new Error("engine closed"));
+        this.post = null;
+        const jobs = [this.current, this.queued];
+        this.current = this.queued = null;
+        this.waiters = [];
+        jobs.forEach((j) => j && j.resolve(null));
+        this.onLost();
+      });
+    });
   }
 
   async configure({ threads, hash }) {
@@ -131,7 +161,7 @@ export class Engine {
     }
   }
 
-  _send(cmd) { this.worker.postMessage(cmd); }
+  _send(cmd) { if (this.post) this.post(cmd); }
 
   _wait(test) {
     return new Promise((resolve) => this.waiters.push({ test, resolve }));
