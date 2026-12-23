@@ -82,6 +82,13 @@ async function openFullTab(reload) {
   await chrome.windows.update(existing.windowId, { focused: true });
 }
 
+// After an install, update or reload, put the new panel in the chess.com tabs that are
+// already open. Without this they keep the old copy until they're refreshed.
+chrome.runtime.onInstalled.addListener(async () => {
+  const tabs = await chrome.tabs.query({ url: ["https://www.chess.com/*", "https://chess.com/*"] });
+  for (const t of tabs) chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["content.js"] }).catch(() => {});
+});
+
 let busy = false; // a double click must not open two tabs or lose the picture
 chrome.action.onClicked.addListener(async (tab) => {
   if (isChess(tab.url)) return tellPanel(tab.id, "toggle");

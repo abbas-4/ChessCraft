@@ -5,7 +5,11 @@
 // their finished games. It never reads the board or the moves.
 (() => {
   const TAG = "chesscraft-panel";
-  document.querySelector(TAG)?.remove(); // left over from before an extension update
+  // Left over from before an extension update. That old copy still runs, so tell it
+  // that its frame is gone, or it would go on trying to talk to it.
+  const old = document.querySelector(TAG);
+  old?.shadowRoot?.querySelector("iframe")?.classList.remove("ready");
+  old?.remove();
 
   const ORIGIN = chrome.runtime.getURL("").replace(/\/$/, "");
   const GAP = 16, MIN_W = 340, MIN_H = 560;
