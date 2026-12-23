@@ -2,7 +2,8 @@
 // resize or minimize. It switches itself off while a game against another
 // person is in progress. It reads two things from the page: whether such a game
 // is going on, and the signed-in player's name, so that ChessCraft can list
-// their finished games. It never reads the board or the moves.
+// their finished games. It never reads the board or the moves, and it never sends the
+// page anything.
 (() => {
   const TAG = "chesscraft-panel";
   // Left over from before an extension update. That old copy still runs, so tell it
@@ -83,7 +84,7 @@
       ${["n", "s", "e", "w", "nw", "ne", "sw", "se"].map((d) => `<div class="rz ${d}" data-rz="${d}"></div>`).join("")}
     </div>
     <button class="pill" aria-label="Open ChessCraft" hidden><img alt="" src="${ORIGIN}/icons/icon48.png"></button>
-    <div class="note" role="status" hidden><b>Paused during your game</b>Stockfish comes back when the game is over. Using an engine in a live game gets accounts banned.</div>`;
+    <div class="note" role="status" hidden><b>Paused during your game</b>ChessCraft turned itself off and comes back when the game is over, because using an engine in a live game breaks chess.com’s rules. This note is from ChessCraft. Nothing was sent to chess.com.</div>`;
   const q = (s) => root.querySelector(s);
   const win = q(".win"), pill = q(".pill"), note = q(".note"), bar = q(".bar");
 
@@ -159,6 +160,10 @@
   }
   function setOpen(v) { state.open = v; save(); render(); }
 
+  // ---- what you press on the panel stays on the panel, and out of the page's own click tracking
+  for (const t of ["click", "dblclick", "auxclick", "contextmenu", "pointerdown", "pointerup", "pointermove", "mousedown", "mouseup", "mousemove", "touchstart", "touchend", "keydown", "keyup", "keypress", "focusin", "focusout"])
+    host.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+
   // ---- header buttons
   bar.addEventListener("click", (e) => {
     const b = e.target.closest("button");
@@ -210,9 +215,9 @@
   }));
 
   // ---- messages
-  addEventListener("message", (e) => {
-    if (!frame || e.source !== frame.contentWindow || e.origin !== ORIGIN) return;
-    const m = e.data;
+  // From our own frame, by way of the extension. Not window messages: chess.com could read those.
+  chrome.runtime.onMessage.addListener((m, from) => {
+    if (!frame || !from.url?.startsWith(ORIGIN + "/app.html")) return;
     if (m.type === "state") {
       frame.classList.add("ready");
       if (gameOver) { gameOver = false; post({ type: "game-over" }); }

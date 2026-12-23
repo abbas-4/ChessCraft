@@ -1089,9 +1089,14 @@ $("pic-check").innerHTML = pic([["", "bn"], ["d", ""], ["d r", "wq"], ["r", ""]]
 $("pic-play").innerHTML = pic([["d", "wk"], ["", "bk"], ["", "wp"], ["d", "bp"]]);
 
 /* ------------------------------------------------------------ the panel around us on chess.com */
-function tellPanel(msg) {
+// Sent through the extension itself, never with parent.postMessage: the parent is
+// chess.com's own window, so every script on the page could read it.
+const myTab = embed && chrome.tabs?.getCurrent ? chrome.tabs.getCurrent().catch(() => null) : null;
+async function tellPanel(msg) {
   if (!embed) return;
-  parent.postMessage(msg || { type: "state", title: $("title").textContent, back: !$("back").hidden, undo: !$("undo").hidden, undoOn: !$("undo").disabled, flip: !$("flip").hidden, home: screen === "home" }, "*");
+  msg ||= { type: "state", title: $("title").textContent, back: !$("back").hidden, undo: !$("undo").hidden, undoOn: !$("undo").disabled, flip: !$("flip").hidden, home: screen === "home" };
+  const tab = await myTab;
+  if (tab) chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 }).catch(() => {});
 }
 function setAwake() {
   if (!asleep()) return resume();
