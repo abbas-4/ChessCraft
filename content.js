@@ -130,7 +130,7 @@
   }
   const save = () => chrome.runtime?.id && chrome.storage.local.set({ panel: state });
 
-  function post(msg) { if (frame?.classList.contains("ready")) frame.contentWindow.postMessage({ sfl: true, ...msg }, ORIGIN); }
+  function post(msg) { if (frame?.classList.contains("ready")) frame.contentWindow?.postMessage({ sfl: true, ...msg }, ORIGIN); }
   function mount() {
     if (frame) return;
     frame = document.createElement("iframe");
@@ -142,6 +142,7 @@
   function unmount() { frame?.remove(); frame = null; }
 
   function render() {
+    if (!host.isConnected || !chrome.runtime?.id) return; // an old copy, from before the extension was reloaded
     const show = state.open && !paused;
     win.hidden = !show;
     pill.hidden = show;
