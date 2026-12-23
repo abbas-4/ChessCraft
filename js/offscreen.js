@@ -1,53 +1,67 @@
-// Hosts Stockfish workers for panels on chess.com. Each panel talks to its own
-// worker over a port. A worker is kept warm for a while after its panel goes
-// away, so clicking around chess.com doesn't reload the engine every time.
-const KEEP_WARM_MS = 2 * 60 * 1000;
-const threaded = self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
-const file = threaded ? "engine/stockfish-19.js" : "engine/stockfish-19-lite-single.js";
-let spare = null;
-let live = 0;
+// Runs Stockfish for the panels on chess.com. However many tabs are open there is
+// one engine here, and the panels take turns. The engine closes itself when nobody
+// has asked it anything for a while; this page closes when the last panel is gone.
+const KEEP_WARM_MS = 2 * 60 * 1000; // so clicking around chess.com doesn't reload it every time
+const ready = import("./engine.js").then(({ Engine }) => new Engine());
+const ports = new Set();
+let waiting = []; // [{port, id, fen, opts}]
+let running = null;
+let lost = false;
 let closeTimer;
 
-function makeSlot() {
-  const slot = { worker: new Worker(file), port: null, searching: false };
-  slot.worker.onmessage = (e) => {
-    const line = String(e.data);
-    if (line.startsWith("bestmove")) {
-      slot.searching = false;
-      if (slot.onIdle) { slot.onIdle(); slot.onIdle = null; return; } // belongs to the previous panel
-    }
-    if (slot.port && !slot.onIdle) slot.port.postMessage({ line });
-  };
-  slot.worker.onerror = (e) => slot.port && slot.port.postMessage({ error: e.message || "engine crashed" });
-  return slot;
+async function next() {
+  if (running || !waiting.length) return;
+  const job = (running = waiting.shift());
+  const engine = await ready;
+  const say = (m) => { if (ports.has(job.port)) job.port.postMessage({ id: job.id, ...m }); };
+  lost = false;
+  const result = job.off ? null : await engine.search(job.fen, job.opts, (lines) => job.off || say({ lines }));
+  say({ result, lost });
+  running = null;
+  next();
+}
+
+// Forget what a panel asked for: it has a new question, pressed stop, or is gone.
+async function drop(port, tell) {
+  const mine = waiting.filter((j) => j.port === port);
+  waiting = waiting.filter((j) => j.port !== port);
+  if (tell) mine.forEach((j) => port.postMessage({ id: j.id, result: null }));
+  const job = running;
+  if (job?.port !== port) return;
+  job.off = true;
+  const engine = await ready;
+  if (running === job) engine.stop();
 }
 
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "engine") return;
   clearTimeout(closeTimer);
-  live++;
-  const slot = spare || makeSlot();
-  spare = null;
-  slot.port = port;
-  const hello = () => slot.port === port && port.postMessage({ hello: true, threaded });
+  ports.add(port);
+  let greeted = false;
 
-  port.onMessage.addListener(({ cmd }) => {
-    if (cmd.startsWith("go")) slot.searching = true;
-    slot.worker.postMessage(cmd);
+  port.onMessage.addListener(async (m) => {
+    if (m.settings) {
+      const engine = await ready;
+      if (greeted) return engine.configure(m.settings);
+      greeted = true;
+      engine.onLost = () => { lost = true; };
+      try {
+        await engine.init(m.settings);
+        if (ports.has(port)) port.postMessage({ hello: true, threaded: engine.threaded });
+      } catch (e) {
+        if (ports.has(port)) port.postMessage({ error: String(e.message || e) });
+      }
+    } else if (m.stop) {
+      drop(port, true);
+    } else if (m.id) {
+      drop(port, false);
+      waiting.push({ port, id: m.id, fen: m.fen, opts: m.opts });
+      next();
+    }
   });
   port.onDisconnect.addListener(() => {
-    live--;
-    slot.port = null;
-    slot.onIdle = null;
-    if (spare) slot.worker.terminate();
-    else {
-      if (slot.searching) slot.worker.postMessage("stop");
-      spare = slot;
-    }
-    if (!live) closeTimer = setTimeout(() => window.close(), KEEP_WARM_MS);
+    ports.delete(port);
+    drop(port, false);
+    if (!ports.size) closeTimer = setTimeout(() => window.close(), KEEP_WARM_MS);
   });
-
-  // A reused worker may still owe the last panel a bestmove; wait for it.
-  if (slot.searching) slot.onIdle = hello;
-  else hello();
 });

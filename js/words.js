@@ -26,3 +26,26 @@ export function scoreWords(cp, mate, turn) {
   if (a < 400) return `${who} is ahead`;
   return `${who} is winning`;
 }
+
+// The same, but short enough for a small button. exact: say where it comes from too
+export function shortWords(m, exact) {
+  if (exact) return `${cap(NAMES[m.piece])} ${m.from} to ${m.to}`;
+  if (m.promotion) return `New ${NAMES[m.promotion]} on ${m.to}`;
+  return moveWords(m);
+}
+
+// How a move compares with the best one. loss: win chance given up, 0-100
+export function lossWords(loss) {
+  if (loss < 1.5) return "Just as good";
+  if (loss < 6) return "A bit worse";
+  if (loss < 14) return "Worse";
+  return loss < 28 ? "Mistake" : "Big mistake";
+}
+
+// How a different move compares with the one that was played. gain: win chance, -100 to 100
+export function gainWords(gain) {
+  if (gain >= 20) return ["up", "Much better"];
+  if (gain >= 4) return ["up", "Better"];
+  if (gain > -4) return ["same", "About the same"];
+  return gain > -20 ? ["down", "Worse"] : ["down", "Much worse"];
+}

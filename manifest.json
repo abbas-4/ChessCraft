@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ChessCraft",
-  "version": "2.0.0",
-  "description": "Find the best move in any chess position, see where a finished game went wrong, or play the computer. A corner panel for chess.com.",
+  "version": "2.2.0",
+  "description": "See where your chess.com games went wrong, find the best move from a picture of a board, or play the computer.",
   "minimum_chrome_version": "116",
   "action": {
     "default_title": "ChessCraft",
@@ -22,8 +22,8 @@
   "background": {
     "service_worker": "background.js"
   },
-  "permissions": ["storage", "offscreen", "scripting"],
-  "host_permissions": ["https://www.chess.com/*", "https://chess.com/*"],
+  "permissions": ["storage", "offscreen", "scripting", "activeTab"],
+  "host_permissions": ["https://www.chess.com/*", "https://chess.com/*", "https://api.chess.com/*"],
   "content_scripts": [
     {
       "matches": ["https://www.chess.com/*", "https://chess.com/*"],

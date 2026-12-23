@@ -1,9 +1,10 @@
 # ChessCraft
 
-A Chrome extension that adds a simple chess helper to the corner of chess.com. It runs Stockfish 19 on your own computer, so nothing is sent anywhere.
+A Chrome extension that adds a simple chess helper to the corner of chess.com. It runs Stockfish 19 on your own computer. The only thing it sends out is your chess.com name, to chess.com, to list your games.
 
-- **Find the best move:** set up any position by dragging pieces and see the best move.
-- **Check my game:** paste a finished game and see where it went wrong.
+- **Find the best move:** set up any position and see the three best moves, or what a beginner or a grandmaster would play.
+- **Check my game:** your chess.com games are listed by themselves. See your mistakes and try other moves.
+- **Use a picture:** paste a screenshot of a board from a video or book and get the best move.
 - **Play the computer:** five levels, from Easy to Unbeatable.
 
 It switches itself off during live games against other people.
@@ -21,5 +22,6 @@ See [README.txt](README.txt) for how to use each feature.
 ChessCraft is licensed under the [GNU GPL v3](LICENSE). Bundled third-party work keeps its own license:
 
 - Stockfish 19 via [stockfish.js](https://github.com/nmrugg/stockfish.js): GPL-3.0. Engine source: [Stockfish](https://github.com/official-stockfish/Stockfish).
+- Player levels: [Maia](https://github.com/CSSLab/maia-chess) networks by CSSLab: GPL-3.0, see `human/LICENSE-maia.txt`
 - chess.js: BSD-2-Clause, see `lib/LICENSE-chess.js.txt`
-- Chess pieces by Cburnett: CC BY-SA 3.0, sprite from cm-chessboard (MIT)
+- Chess pieces by Cburnett: [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), sprite from cm-chessboard (MIT), see `assets/`

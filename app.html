@@ -7,6 +7,7 @@
 <link rel="icon" href="icons/icon32.png">
 <script src="js/boot.js"></script>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="wide.css">
 </head>
 <body>
 <div id="sprite" hidden></div>
@@ -22,8 +23,9 @@
 
   <section id="s-home">
     <h2>What do you want to do?</h2>
-    <button class="card" data-go="best"><span class="pic" id="pic-best"></span><span><b>Find the best move</b><small>From a video, book or old game</small></span></button>
-    <button class="card" data-go="pick"><span class="pic" id="pic-check"></span><span><b>Check my game</b><small>See where it went wrong</small></span></button>
+    <button class="card" id="seen" hidden><span id="seen-pic"></span><span><b>Use the board you were looking at</b><small id="seen-from"></small></span></button>
+    <button class="card" data-go="best"><span class="pic" id="pic-best"></span><span><b>Find the best move</b><small>Use a picture or set up the board</small></span></button>
+    <button class="card" data-go="pick"><span class="pic" id="pic-check"></span><span><b>Check my game</b><small>See mistakes, try other moves</small></span></button>
     <button class="card" data-go="setup"><span class="pic" id="pic-play"></span><span><b>Play the computer</b><small>Easy to unbeatable</small></span></button>
   </section>
 
@@ -37,34 +39,65 @@
 
   <section id="s-pick" hidden>
     <h2>Pick a game</h2>
+    <div id="me"></div>
     <div id="games"></div>
+    <button class="wide" id="other">Not your game? Use a picture</button>
+  </section>
+
+  <section id="s-shot" hidden>
+    <div id="shot-ask">
+      <h2>Show me the board</h2>
+      <button id="drop"></button>
+      <input type="file" id="file" accept="image/*" hidden>
+      <p id="shot-bad" role="alert"></p>
+      <button class="wide" id="grab">Grab it from another tab</button>
+      <button class="link" id="to-paste">I have the moves as text</button>
+      <p class="about">Your picture stays on this computer. For puzzles and finished games only: help in a live game gets accounts banned.</p>
+    </div>
+    <div id="shot-found" hidden>
+      <h2>Whose turn is it?</h2>
+      <div class="found"><canvas id="crop" width="480" height="480" aria-label="Your picture"></canvas><div id="mini" class="mini" aria-label="The board I read"></div></div>
+      <div class="sides" id="shot-turn"></div>
+      <p class="why" id="shot-sure"></p>
+      <button class="link" id="shot-again">Try another picture</button>
+    </div>
     <div id="paste" hidden>
-      <label for="pgn">Paste a game (PGN) or a position (FEN)</label>
+      <h2>Paste the moves</h2>
+      <label for="pgn">A game (PGN) or a position (FEN)</label>
       <textarea id="pgn" spellcheck="false" placeholder="1. e4 e5 2. Nf3 …"></textarea>
       <p id="pgn-bad" role="alert"></p>
       <div class="ask"><span>You were</span><div class="seg" id="was"></div></div>
+      <button class="wide go" id="paste-go">Check it</button>
     </div>
-    <button class="wide" id="paste-btn">Paste a game</button>
   </section>
 
   <section id="s-power" hidden>
     <h2>Computer power</h2>
-    <p class="why">More power finds better moves, but works your computer harder.</p>
+    <p class="why">The engine only works while it’s thinking, then it stops.</p>
     <div class="levels" id="powers"></div>
-    <p class="about">Runs <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish 19</a> on your computer. Nothing is sent anywhere.</p>
+    <p class="why" id="power-facts"></p>
+    <p class="about">Runs <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish 19</a> on your computer. The only thing sent out is your chess.com name, to chess.com, to get your games.</p>
+  </section>
+
+  <section id="s-who" hidden>
+    <h2>Who’s picking the move?</h2>
+    <div class="levels" id="whos"></div>
+    <p class="about" id="who-note"></p>
   </section>
 
   <section id="s-board" hidden>
     <div id="top" class="strip"></div>
     <div id="mid">
-      <div id="bar" role="img"><div id="bar-w"></div></div>
+      <div id="bar" role="img"><div id="bar-w"></div><i id="bar-was" hidden></i></div>
       <div id="board" role="application" aria-label="Chess board"></div>
-      <p id="tip" hidden>Drag a piece. Or tap one, then tap a square.</p>
+      <p id="tip" hidden></p>
     </div>
     <div id="bottom" class="strip"></div>
     <div id="foot"></div>
   </section>
 </main>
+
+<div id="playing" role="status" hidden><p><b>Paused during your game</b>ChessCraft comes back when your chess.com game is over. Using an engine in a live game gets accounts banned.</p></div>
 
 <script type="module" src="js/app.js"></script>
 </body>

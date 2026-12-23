@@ -8,7 +8,7 @@ export class Board {
   /* opts: canGrab(sq), targets(sq) -> [{to, promotion}], free() -> bool,
      onMove(from, to, promo), onFree(from|null, to|null, piece), onTap(sq) -> true if it used the tap */
   constructor(el, opts) {
-    Object.assign(this, { el, opts, orientation: "white", map: {}, selected: null, last: null, check: null, arrow: null, marks: {} });
+    Object.assign(this, { el, opts, orientation: "white", map: {}, selected: null, last: null, check: null, arrows: [], marks: {} });
     el.innerHTML = `<div class="squares">${'<div class="sq"></div>'.repeat(64)}</div><svg class="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg><div class="promo" hidden></div>`;
     [this.squares, this.svg, this.promo] = el.children;
     el.addEventListener("pointerdown", (e) => this.down(e));
@@ -19,14 +19,15 @@ export class Board {
     this.render();
   }
 
-  set(map, { last = null, check = null, arrow = null, marks = {}, slide = null } = {}) {
-    Object.assign(this, { map: { ...map }, last, check, arrow, marks, selected: null });
+  set(map, { last = null, check = null, arrows = [], marks = {}, slide = null } = {}) {
+    Object.assign(this, { map: { ...map }, last, check, arrows, marks, selected: null });
     this.closePromo();
     this.render();
     if (slide && !this.dragged && !still.matches) this.slide(slide);
     this.dragged = false;
   }
-  setArrow(a) { this.arrow = a; this.drawArrow(); }
+  // [{ sq: [from, to], kind: "best" | "second" | "third" }], most important first
+  setArrows(a) { this.arrows = a; this.drawArrows(); }
   orient(o) { this.orientation = o; this.selected = null; this.render(); }
 
   at(i) {
@@ -58,18 +59,23 @@ export class Board {
       el.innerHTML = (p && this.drag?.from !== sq ? pieceSvg(p) : "")
         + (x === 0 ? `<i class="rank">${sq[1]}</i>` : "") + (y === 7 ? `<i class="file">${sq[0]}</i>` : "");
     });
-    this.drawArrow();
+    this.drawArrows();
   }
 
-  drawArrow() {
+  drawArrows() {
     this.svg.innerHTML = "";
-    if (!this.arrow) return;
-    const [a, b] = this.arrow.map((s) => this.xy(s).map((v) => v + 0.5));
-    const d = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d;
-    const pt = (o, along, across) => `${(o[0] + ux * along - uy * across).toFixed(3)} ${(o[1] + uy * along + ux * across).toFixed(3)}`;
-    const p = document.createElementNS(NS, "path");
-    p.setAttribute("d", `M${pt(a, 0.36, 0.09)}L${pt(b, -0.36, 0.09)}L${pt(b, -0.36, 0.26)}L${pt(b, 0.08, 0)}L${pt(b, -0.36, -0.26)}L${pt(b, -0.36, -0.09)}L${pt(a, 0.36, -0.09)}Z`);
-    this.svg.append(p);
+    const long = ({ sq: [a, b] }) => Math.hypot(...this.xy(a).map((v, i) => v - this.xy(b)[i]));
+    // the best one goes on top, unless a shorter arrow would be hidden under it
+    [...this.arrows].reverse().sort((a, b) => long(b) - long(a)).forEach(({ sq, kind }) => {
+      const w = kind === "best" ? 1 : kind === "second" ? 0.86 : 0.7;
+      const [a, b] = sq.map((s) => this.xy(s).map((v) => v + 0.5));
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d;
+      const pt = (o, along, across) => `${(o[0] + ux * along - uy * across * w).toFixed(3)} ${(o[1] + uy * along + ux * across * w).toFixed(3)}`;
+      const p = document.createElementNS(NS, "path");
+      p.setAttribute("class", kind);
+      p.setAttribute("d", `M${pt(a, 0.36, 0.09)}L${pt(b, -0.36, 0.09)}L${pt(b, -0.36, 0.26)}L${pt(b, 0.08, 0)}L${pt(b, -0.36, -0.26)}L${pt(b, -0.36, -0.09)}L${pt(a, 0.36, -0.09)}Z`);
+      this.svg.append(p);
+    });
   }
 
   slide([from, to]) {

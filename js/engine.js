@@ -1,115 +1,196 @@
-// Thin UCI wrapper around the Stockfish WASM worker. In a full tab the worker
-// runs right here; in the chess.com panel it runs in the offscreen page.
-// One search runs at a time; starting a new one stops the old one first.
+// Runs Stockfish and answers one question at a time. In a full tab the engine
+// lives right here (Local). The chess.com panel can't run it, so it asks the
+// offscreen page, which runs one Local engine for every panel (Link).
+//
+// Kind to the computer: a search always ends, only one runs at a time across the
+// whole extension, and an engine nobody has used for a while is closed to give
+// its memory back. It starts again by itself on the next search.
+const IDLE_MS = 2 * 60 * 1000;   // close the engine after this long without a search
+const LONGEST_MS = 60 * 1000;    // no search runs longer than this, whatever was asked
+const STOP_RETRY_MS = 500;       // ask again if "stop" didn't work, then pull the plug
+const STOP_TRIES = 8;
+// Finish early once the answer has stopped changing (see settled() below).
+const SETTLE = { depth: 16, same: 4, ms: 600, mateDepth: 10, mateSame: 3 };
 
 export class Engine {
   constructor() {
-    this.post = null;       // sends a UCI command to the engine
+    this.impl = null;
     this.flavor = null;
-    this.waiters = [];      // [{test, resolve}]
-    this.current = null;    // running search job
-    this.queued = null;     // next search job
-    this.options = {};
+    this.threaded = false;
+    this.maxThreads = 1;
     this.onStatus = () => {};
-    this.onLost = () => {}; // the offscreen engine went away
+    this.onLost = () => {}; // the engine died and couldn't be brought back
   }
 
-  async init({ threads, hash } = {}, remote = false) {
+  // Rejects if the engine can't start. Safe to call again.
+  async init(settings = {}, remote = false) {
     this.onStatus("Loading engine…");
-    const threaded = remote ? await this._connectRemote() : this._startLocal();
-    this.flavor = threaded ? "Stockfish 19 (full NNUE, multi-threaded)" : "Stockfish 19 lite (single-threaded fallback)";
-    this.threaded = threaded;
-    this._send("uci");
-    await this._wait((l) => l === "uciok");
-    this.maxThreads = threaded ? Math.max(1, navigator.hardwareConcurrency || 4) : 1;
-    await this.configure({ threads, hash });
+    this.impl ||= remote ? new Link() : new Local();
+    this.impl.onLost = () => this.onLost();
+    this.impl.configure(settings);
+    this.threaded = await this.impl.wake();
+    this.flavor = this.threaded ? "Stockfish 19 (full NNUE, multi-threaded)" : "Stockfish 19 lite (single-threaded fallback)";
+    this.maxThreads = this.threaded ? Math.max(1, navigator.hardwareConcurrency || 4) : 1;
     this.onStatus("ready");
   }
 
-  _startLocal() {
-    const threaded = self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
-    const worker = new Worker(threaded ? "engine/stockfish-19.js" : "engine/stockfish-19-lite-single.js");
-    worker.onmessage = (e) => this._line(String(e.data));
-    worker.onerror = (e) => this.onStatus("Engine error: " + (e.message || e));
-    this.post = (cmd) => worker.postMessage(cmd);
-    return threaded;
-  }
+  // Takes effect from the next search. Never wakes a sleeping engine.
+  async configure(settings) { this.impl?.configure(settings); }
 
-  async _connectRemote() {
-    const r = await chrome.runtime.sendMessage({ type: "engine-host" });
-    if (!r || !r.ok) throw new Error((r && r.error) || "couldn't start");
-    return new Promise((resolve, reject) => {
-      const port = chrome.runtime.connect({ name: "engine" });
-      port.onMessage.addListener((m) => {
-        if (m.hello) { this.post = (cmd) => port.postMessage({ cmd }); resolve(m.threaded); }
-        else if (m.error) this.onStatus("Engine error: " + m.error);
-        else this._line(m.line);
-      });
-      port.onDisconnect.addListener(() => {
-        void chrome.runtime.lastError;
-        reject(new Error("engine closed"));
-        this.post = null;
-        const jobs = [this.current, this.queued];
-        this.current = this.queued = null;
-        this.waiters = [];
-        jobs.forEach((j) => j && j.resolve(null));
-        this.onLost();
-      });
-    });
-  }
-
-  async configure({ threads, hash }) {
-    if (threads && this.threaded) this.setOption("Threads", Math.min(threads, this.maxThreads));
-    if (hash) this.setOption("Hash", hash);
-    await this.isReady();
-  }
-
-  setOption(name, value) {
-    this.options[name] = value;
-    this._send(`setoption name ${name} value ${value}`);
-  }
-
-  async isReady() {
-    this._send("isready");
-    await this._wait((l) => l === "readyok");
-  }
-
-  newGame() {
-    this._send("ucinewgame");
-  }
-
-  // Search a position. opts: {multipv, depth, movetime, infinite, strength}
-  // onInfo(lines) is called as analysis improves. Resolves {bestmove, lines} or null if superseded.
+  // Search a position. opts: {multipv, depth, movetime, nodes, infinite, strength, searchmoves, settle}
+  // settle: true finishes as soon as the answer stops changing (or an object that
+  // overrides some of SETTLE). onInfo(lines) is called as the analysis improves.
+  // Resolves {bestmove, lines, stopped, settled}, or null if it was replaced by a
+  // newer search, stopped before it began, or the engine was lost.
   search(fen, opts = {}, onInfo = null) {
-    return new Promise((resolve) => {
-      const job = { fen, opts, onInfo, resolve, lines: [], stopped: false };
-      if (this.current) {
-        if (this.queued) this.queued.resolve(null);
-        this.queued = job;
-        if (!this.current.stopped) {
-          this.current.stopped = true;
-          this._send("stop");
-        }
-      } else {
-        this._start(job);
-      }
-    });
+    return this.impl ? this.impl.search(fen, opts, onInfo) : Promise.resolve(null);
   }
 
-  stop() {
-    if (this.queued) { this.queued.resolve(null); this.queued = null; }
-    if (this.current && !this.current.stopped) {
-      this.current.stopped = true;
-      this._send("stop");
-    }
+  stop() { this.impl?.stop(); }
+  get busy() { return !!this.impl?.busy; }
+}
+
+/* ------------------------------------------------ the engine itself, in a worker */
+class Local {
+  constructor() {
+    this.worker = null;
+    this.booting = null;
+    this.settings = { threads: 1, hash: 64 };
+    this.applied = {};      // what the running worker was last told
+    this.waiters = [];      // [{line, resolve, reject}]
+    this.current = null;    // the search in progress (perhaps still waiting for the engine to load)
+    this.queued = null;     // the one after it
+    this.crashes = 0;
+    this.onLost = () => {};
+    this.threaded = self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined";
+    // Leaving the page: let go of the processor and the memory at once, even if
+    // Chrome keeps the page around for the back button.
+    addEventListener("pagehide", () => { this.stop(); this._close(); });
   }
 
   get busy() { return !!this.current; }
 
-  _start(job) {
-    this.current = job;
-    const o = job.opts;
-    const s = o.strength;
+  configure({ threads, hash } = {}) {
+    if (threads) this.settings.threads = Math.min(threads, Math.max(1, navigator.hardwareConcurrency || 4));
+    if (hash) this.settings.hash = hash;
+    if (!this.current && !this.waiters.length && this._tooBig()) this._close();
+  }
+  // WebAssembly memory can grow but never shrink, so using less means starting over.
+  _tooBig() { return !!this.worker && !this.booting && this.applied.hash > this.settings.hash; }
+
+  async wake() {
+    if (!this.worker || this.booting) await this._ready();
+    if (!this.current) this._rest();
+    return this.threaded;
+  }
+
+  // Loads the engine if needed and gives it the latest settings.
+  async _ready() {
+    if (this._tooBig()) this._close();
+    if (!this.worker) {
+      if (this.crashes >= 3) throw new Error("the engine keeps crashing");
+      const boot = (this.booting = this._boot());
+      const done = () => { if (this.booting === boot) this.booting = null; };
+      boot.then(done, done);
+    }
+    if (this.booting) await this.booting;
+    const { threads, hash } = this.settings;
+    if (this.threaded && threads !== this.applied.threads) this._send(`setoption name Threads value ${(this.applied.threads = threads)}`);
+    if (hash !== this.applied.hash) this._send(`setoption name Hash value ${(this.applied.hash = hash)}`);
+    await this._ask("isready", "readyok");
+  }
+
+  _boot() {
+    const worker = (this.worker = new Worker(this.threaded ? "engine/stockfish-19.js" : "engine/stockfish-19-lite-single.js"));
+    this.applied = {};
+    worker.onmessage = (e) => this._line(String(e.data));
+    worker.onerror = (e) => this._crashed(e.message || "engine error");
+    return this._ask("uci", "uciok");
+  }
+
+  // Ends the worker (and all its threads) now. Anything waiting on it is told.
+  _close(why = "engine closed") {
+    clearTimeout(this.restTimer);
+    if (!this.worker) return;
+    this.worker.onmessage = this.worker.onerror = null;
+    this.worker.terminate();
+    this.worker = this.booting = null;
+    this.waiters.splice(0).forEach((w) => w.reject(new Error(why)));
+    const job = this.current;
+    if (job?.going) this._finish(job, job.stopped || job.settled ? this._result(job, job.lines[0]?.pv[0] || null) : null);
+  }
+
+  // The worker died. Try the search once more on a fresh one before giving up.
+  _crashed(why) {
+    console.error("ChessCraft engine:", why);
+    this.crashes++;
+    clearTimeout(this.crashTimer);
+    this.crashTimer = setTimeout(() => { this.crashes = 0; }, 60000);
+    const job = this.current;
+    if (job?.going && !job.stopped && !job.retried) {
+      this._unplug(job);
+      Object.assign(job, { retried: true, going: false, settled: false, lines: [], full: null, seen: null });
+      this._close(why);
+      this._run(job);
+    } else {
+      const lost = job?.going && !job.stopped;
+      this._close(why);
+      if (lost) this.onLost();
+    }
+  }
+
+  // Start the countdown to closing an engine nobody is using.
+  _rest() {
+    clearTimeout(this.restTimer);
+    this.restTimer = setTimeout(() => { if (!this.current && !this.booting) this._close(); }, IDLE_MS);
+  }
+
+  search(fen, opts, onInfo) {
+    return new Promise((resolve) => {
+      const job = { fen, opts, onInfo, resolve, lines: [], turn: fen.split(" ")[1], stopped: false, settled: false, going: false };
+      const old = this.current;
+      if (old?.going) { // the new one starts when the old one says "bestmove"
+        this.queued?.resolve(null);
+        this.queued = job;
+        old.stopped = true;
+        return this._halt(old);
+      }
+      this.current = job;
+      if (old) this._drop(old);
+      this._run(job);
+    });
+  }
+
+  stop() {
+    const job = this.current;
+    this.queued?.resolve(null);
+    this.queued = null;
+    if (!job) return;
+    job.stopped = true;
+    if (job.going) return this._halt(job);
+    this.current = null; // still loading or waiting its turn: it never starts
+    this._drop(job);
+    this._rest();
+  }
+
+  _drop(job) { this._unplug(job); job.resolve(null); }
+
+  async _run(job) {
+    clearTimeout(this.restTimer);
+    try {
+      await this._turn(job);
+      if (this.current !== job) return this._unplug(job);
+      await this._ready();
+    } catch (e) {
+      if (this.current !== job) return this._unplug(job);
+      console.error("ChessCraft engine:", e);
+      this._finish(job, null);
+      return this.onLost();
+    }
+    if (this.current !== job) return this._unplug(job);
+    // From here to "go" nothing can get in between, and "going" stays true until
+    // the engine has said "bestmove" or been closed. So two can never overlap.
+    const o = job.opts, s = o.strength;
     if (s && s.limit) {
       this._send("setoption name UCI_LimitStrength value true");
       this._send(`setoption name UCI_Elo value ${s.elo}`);
@@ -119,7 +200,6 @@ export class Engine {
     }
     this._send(`setoption name MultiPV value ${o.multipv || 1}`);
     this._send(`position fen ${job.fen}`);
-    job.turn = job.fen.split(" ")[1];
     let go = "go";
     if (o.infinite) go += " infinite";
     else {
@@ -127,44 +207,204 @@ export class Engine {
       if (o.movetime) go += ` movetime ${o.movetime}`;
       if (o.nodes) go += ` nodes ${o.nodes}`;
     }
+    if (o.searchmoves?.length) go += ` searchmoves ${o.searchmoves.join(" ")}`; // has to come last
+    job.going = true;
+    job.t0 = performance.now();
+    const longest = !o.infinite && o.movetime ? Math.min(o.movetime + 3000, LONGEST_MS) : LONGEST_MS;
+    job.limit = setTimeout(() => { job.settled = true; this._halt(job); }, longest);
     this._send(go);
   }
 
+  // Wait until no other page of the extension (full tab or panels) is searching.
+  // The browser gives the turn back by itself if a page goes away while it has it.
+  _turn(job) {
+    if (!navigator.locks) return;
+    return new Promise((resolve, reject) => {
+      navigator.locks.request("chesscraft-search", () => new Promise((giveBack) => {
+        job.giveBack = giveBack;
+        resolve();
+      })).catch(reject);
+    });
+  }
+  _unplug(job) {
+    clearTimeout(job.limit);
+    clearInterval(job.nag);
+    job.giveBack?.();
+    job.giveBack = job.nag = null;
+  }
+
+  // Tell the engine to stop, and make sure it does.
+  _halt(job) {
+    if (job.nag || !job.going) return;
+    this._send("stop");
+    let tries = 0;
+    job.nag = setInterval(() => (++tries < STOP_TRIES ? this._send("stop") : this._close("engine wouldn't stop")), STOP_RETRY_MS);
+  }
+
+  _result(job, bestmove) {
+    // Being cut off can leave half-measured lines. Prefer the last full set, if
+    // it has the same best move.
+    const cut = job.lines.some((x) => x.bound) && job.full?.[0].pv[0] === bestmove;
+    return { bestmove, lines: cut ? job.full : job.lines.filter(Boolean), stopped: job.stopped, settled: job.settled };
+  }
+
+  _finish(job, result) {
+    this._unplug(job);
+    job.going = false;
+    const next = this.queued;
+    this.queued = null;
+    this.current = next;
+    // A search that was replaced gives null; one the user stopped still gives its result.
+    job.resolve(next ? null : result);
+    if (next) this._run(next);
+    else this._rest();
+  }
+
   _line(line) {
-    for (let i = 0; i < this.waiters.length; i++) {
-      if (this.waiters[i].test(line)) {
-        const w = this.waiters.splice(i, 1)[0];
-        w.resolve(line);
-        break;
-      }
-    }
+    const w = this.waiters.findIndex((x) => x.line === line);
+    if (w >= 0) return this.waiters.splice(w, 1)[0].resolve();
     const job = this.current;
-    if (!job) return;
-    if (line.startsWith("info") && line.includes(" pv ")) {
+    if (!job?.going) return;
+    if (line.startsWith("bestmove")) {
+      const move = job.answer || line.split(" ")[1];
+      this.crashes = 0;
+      this._finish(job, this._result(job, move === "(none)" ? null : move));
+    } else if (line.startsWith("info") && line.includes(" score ") && !job.answer) {
       const info = parseInfo(line, job.turn);
-      if (!info) return;
+      // no moves listed: the game is already over here (mate or stalemate)
+      if (!info.pv.length) { job.lines = [info]; return; }
       job.lines[info.multipv - 1] = info;
-      if (info.multipv === 1) job.lines.length = Math.max(1, job.lines.length);
+      if (info.multipv < job.lines.length) return; // wait for the whole set, so lines never disagree
+      if (!job.lines.some((x) => x.bound)) job.full = job.lines.filter(Boolean);
+      else if (job.full) return; // only a "better than" or "worse than" so far
       if (job.onInfo && !job.stopped) job.onInfo(job.lines.filter(Boolean));
-    } else if (line.startsWith("info") && line.includes(" score ") && !line.includes(" pv")) {
-      // terminal position (mate / stalemate): engine reports a score with no PV
-      job.lines = [parseInfo(line, job.turn)];
-    } else if (line.startsWith("bestmove")) {
-      const parts = line.split(" ");
-      const result = { bestmove: parts[1] === "(none)" ? null : parts[1], lines: job.lines.filter(Boolean), stopped: job.stopped };
-      this.current = null;
-      const next = this.queued;
-      this.queued = null;
-      // A stopped job that was superseded resolves null; a user-stopped one still returns its result.
-      job.resolve(next ? null : result);
-      if (next) this._start(next);
+      if (job.opts.settle && !job.stopped && !job.settled && settled(job)) {
+        job.settled = true;
+        if (!job.opts.strength?.limit) job.answer = job.lines[0].pv[0]; // nothing after this counts
+        this._halt(job);
+      }
     }
   }
 
-  _send(cmd) { if (this.post) this.post(cmd); }
+  _send(cmd) { this.worker?.postMessage(cmd); }
+  _ask(cmd, line) {
+    return new Promise((resolve, reject) => {
+      this.waiters.push({ line, resolve, reject });
+      this._send(cmd);
+    });
+  }
+}
 
-  _wait(test) {
-    return new Promise((resolve) => this.waiters.push({ test, resolve }));
+// Has the answer stopped changing? Looks once at each finished depth: the same
+// moves in the same order for several depths in a row, or the same forced mate.
+function settled(job) {
+  const l = job.lines, top = l[0], d = top?.depth;
+  const seen = (job.seen ||= { depth: 0, order: "", same: 0, mate: "", mateSame: 0 });
+  if (!top || d <= seen.depth || l.some((x) => x.depth !== d || x.bound)) return false;
+  const rule = { ...SETTLE, ...job.opts.settle };
+  const order = l.map((x) => x.pv[0]).join(" ");
+  const mate = top.mate === null ? "" : top.pv[0] + top.mate;
+  seen.depth = d;
+  seen.same = order === seen.order ? seen.same + 1 : 1;
+  seen.mateSame = !mate ? 0 : mate === seen.mate ? seen.mateSame + 1 : 1;
+  seen.order = order;
+  seen.mate = mate;
+  if (seen.mateSame >= rule.mateSame && d >= rule.mateDepth) return true;
+  return seen.same >= rule.same && d >= rule.depth && performance.now() - job.t0 >= rule.ms;
+}
+
+/* ------------------------------------------- the panel's line to the offscreen page */
+class Link {
+  constructor() {
+    this.port = null;
+    this.linking = null;
+    this.settings = {};
+    this.job = null;
+    this.ids = 0;
+    this.onLost = () => {};
+    addEventListener("pagehide", () => { // the other side stops the search when the line drops
+      this.port?.disconnect();
+      this.port = null;
+      this._done(null);
+    });
+  }
+
+  get busy() { return !!this.job; }
+
+  configure({ threads, hash } = {}) {
+    if (threads) this.settings.threads = threads;
+    if (hash) this.settings.hash = hash;
+    this.port?.postMessage({ settings: this.settings });
+  }
+
+  wake() {
+    if (this.port) return Promise.resolve(this.threaded);
+    // Try twice: the offscreen page may have been closing just as we called.
+    return (this.linking ||= this._connect().catch((e) => { if (e.dropped) return this._connect(); throw e; })
+      .finally(() => { this.linking = null; }));
+  }
+
+  async _connect() {
+    const r = await chrome.runtime.sendMessage({ type: "engine-host" });
+    if (!r || !r.ok) throw new Error((r && r.error) || "couldn't start");
+    return new Promise((resolve, reject) => {
+      const port = chrome.runtime.connect({ name: "engine" });
+      port.onMessage.addListener((m) => {
+        if (m.hello) { this.port = port; this.threaded = m.threaded; resolve(m.threaded); }
+        else if (m.error) { port.disconnect(); reject(new Error(m.error)); }
+        else if (m.id !== this.job?.id) return; // about a search we've moved on from
+        else if (m.lines) this.job.onInfo?.(m.lines);
+        else { const lost = m.lost && !this.job.stopped; this._done(m.result); if (lost) this.onLost(); }
+      });
+      port.onDisconnect.addListener(() => {
+        void chrome.runtime.lastError;
+        reject(Object.assign(new Error("engine closed"), { dropped: true }));
+        if (this.port !== port) return;
+        this.port = null;
+        const job = this.job;
+        if (!job) return; // nothing was running: the next search reconnects
+        if (job.stopped) return this._done(null);
+        if (!job.retried) { job.retried = true; job.sent = false; return this._ask(job); }
+        this._done(null);
+        this.onLost();
+      });
+      port.postMessage({ settings: this.settings });
+    });
+  }
+
+  search(fen, opts, onInfo) {
+    return new Promise((resolve) => {
+      this._done(null);
+      this.job = { id: ++this.ids, fen, opts, onInfo, resolve, stopped: false };
+      this._ask(this.job);
+    });
+  }
+
+  async _ask(job) {
+    try { await this.wake(); }
+    catch (e) {
+      if (this.job !== job) return;
+      console.error("ChessCraft engine:", e);
+      this._done(null);
+      return this.onLost();
+    }
+    if (this.job !== job || !this.port) return;
+    job.sent = true;
+    this.port.postMessage({ id: job.id, fen: job.fen, opts: job.opts });
+  }
+
+  stop() {
+    if (!this.job || this.job.stopped) return;
+    this.job.stopped = true;
+    if (!this.job.sent) return this._done(null); // still connecting: it never starts
+    this.job.onInfo = null;
+    this.port.postMessage({ stop: true });
+  }
+
+  _done(result) {
+    const job = this.job;
+    this.job = null;
+    job?.resolve(result);
   }
 }
 

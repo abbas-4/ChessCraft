@@ -1,16 +1,19 @@
 // ChessCraft panel for chess.com: a small window in the corner you can move,
-// resize or minimize. It never reads the board, and it switches itself off
-// while a game against another person is in progress.
+// resize or minimize. It switches itself off while a game against another
+// person is in progress. It reads two things from the page: whether such a game
+// is going on, and the signed-in player's name, so that ChessCraft can list
+// their finished games. It never reads the board or the moves.
 (() => {
   const TAG = "chesscraft-panel";
   document.querySelector(TAG)?.remove(); // left over from before an extension update
 
   const ORIGIN = chrome.runtime.getURL("").replace(/\/$/, "");
   const GAP = 16, MIN_W = 340, MIN_H = 560;
-  const DEFAULT = { open: true, right: GAP, bottom: GAP, w: 440, h: 690 };
+  const DEFAULT = { open: true, right: GAP, bottom: GAP, w: 440, h: 724 };
   let state = { ...DEFAULT };
   let paused = false;
   let frame = null;
+  let gameOver = false; // a game just ended and the panel hasn't been told yet
 
   const host = document.createElement(TAG);
   const root = host.attachShadow({ mode: "open" });
@@ -90,6 +93,32 @@
     return /^\/play(\/|$)/.test(p) && !!document.querySelector('[class*="resign" i], [aria-label*="resign" i], .main-line-row');
   }
 
+  // Same pages as above, for noticing that a game ended rather than was left.
+  const onGamePage = () => /^(\/[a-z]{2}(-[A-Z]{2})?)?\/(game|live|play)(\/(?!computer|coach)|$)/.test(location.pathname);
+
+  // ---- who is signed in
+  function myName() {
+    if (document.documentElement.classList.contains("user-logged-out")) return "";
+    // The sidebar's own profile link is on every page. The avatar is only known
+    // to be yours on the home page; elsewhere it could be somebody else's.
+    const a = document.querySelector('a[data-user-activity-key="profile"][href*="/member/"]')
+      || (/^(\/[a-z]{2}(-[A-Z]{2})?)?\/home\/?$/.test(location.pathname) && document.querySelector('a.profile-avatar[href*="/member/"]'));
+    return a ? /\/member\/([\w-]+)\/?(?:[?#]|$)/.exec(a.getAttribute("href"))?.[1] || "" : "";
+  }
+  let seen = "";
+  async function noteName() {
+    const name = myName();
+    if (!name || name === seen) return;
+    seen = name; // look in storage once per name, not on every tick
+    try {
+      const me = (await chrome.storage.local.get("sfl.me"))["sfl.me"];
+      if (me?.auto === false || me?.name?.toLowerCase() === name.toLowerCase()) return;
+      await chrome.storage.local.set({ "sfl.me": { name, auto: true } });
+    } catch { /* the extension was just updated or removed */ }
+  }
+  // Forgetting the typed-in name goes back to the signed-in one.
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch["sfl.me"] && !ch["sfl.me"].newValue) seen = ""; });
+
   // ---- layout
   function place() {
     const vw = document.documentElement.clientWidth || innerWidth, vh = innerHeight;
@@ -106,7 +135,7 @@
     if (frame) return;
     frame = document.createElement("iframe");
     frame.src = ORIGIN + "/app.html?panel";
-    frame.allow = "clipboard-write";
+    frame.allow = "clipboard-write; display-capture";
     frame.title = "ChessCraft";
     q(".body").append(frame);
   }
@@ -181,6 +210,7 @@
     const m = e.data;
     if (m.type === "state") {
       frame.classList.add("ready");
+      if (gameOver) { gameOver = false; post({ type: "game-over" }); }
       q(".title").textContent = m.title;
       const on = (name, v) => { q(`[data-press="${name}"]`).hidden = !v; };
       on("back", m.back); on("undo", m.undo); on("flip", m.flip); on("gear", m.home);
@@ -192,6 +222,7 @@
       unmount(); // reopening loads whatever was done in the full tab
     }
   });
+  chrome.runtime.onMessage.addListener((msg, _from, reply) => { if (msg.type === "live?") reply(liveGame()); }); // the full page asks, so it can pause too
   chrome.runtime.onMessage.addListener(async (msg) => {
     await loaded;
     if (msg.type === "toggle") paused ? (note.hidden = !note.hidden) : setOpen(!state.open);
@@ -206,7 +237,12 @@
   const timer = setInterval(() => {
     if (!chrome.runtime?.id || !host.isConnected) { clearInterval(timer); host.remove(); return; }
     const now = liveGame();
-    if (now !== paused) { paused = now; render(); }
+    if (now !== paused) {
+      if (!now && onGamePage()) gameOver = true; // sent when the panel is back and ready
+      paused = now;
+      render();
+    }
+    noteName();
   }, 500);
 
   const loaded = chrome.storage.local.get("panel").then(({ panel }) => {
