@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ChessCraft",
-  "version": "1.1.0",
-  "description": "Full-strength Stockfish 19 in a corner panel on chess.com: analyze finished games (PGN/FEN), set up any position, or play the engine.",
+  "version": "2.0.0",
+  "description": "Find the best move in any chess position, see where a finished game went wrong, or play the computer. A corner panel for chess.com.",
   "minimum_chrome_version": "116",
   "action": {
     "default_title": "ChessCraft",

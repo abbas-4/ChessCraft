@@ -1,10 +1,12 @@
 # ChessCraft
-An intelligent chess analysis platform that reviews your games move by move, identifies mistakes and missed opportunities, evaluates positions, and provides insights to help you understand your decisions and improve your chess.
 
+A Chrome extension that adds a simple chess helper to the corner of chess.com. It runs Stockfish 19 on your own computer, so nothing is sent anywhere.
 
-## Stockfish Lab
+- **Find the best move:** set up any position by dragging pieces and see the best move.
+- **Check my game:** paste a finished game and see where it went wrong.
+- **Play the computer:** five levels, from Easy to Unbeatable.
 
-This repository contains Stockfish Lab, a Chrome extension that runs Stockfish 19 locally. Use it to analyze games (PGN or FEN), get a full game review, set up custom positions, or play against the engine.
+It switches itself off during live games against other people.
 
 ### Install
 

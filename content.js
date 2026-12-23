@@ -6,8 +6,8 @@
   document.querySelector(TAG)?.remove(); // left over from before an extension update
 
   const ORIGIN = chrome.runtime.getURL("").replace(/\/$/, "");
-  const GAP = 16, MIN_W = 320, MIN_H = 440;
-  const DEFAULT = { open: true, right: GAP, bottom: GAP, w: 384, h: 690 };
+  const GAP = 16, MIN_W = 340, MIN_H = 560;
+  const DEFAULT = { open: true, right: GAP, bottom: GAP, w: 440, h: 690 };
   let state = { ...DEFAULT };
   let paused = false;
   let frame = null;
@@ -34,12 +34,11 @@
       .logo { width: 22px; height: 22px; margin-right: 8px; pointer-events: none; }
       button { font: inherit; color: #a7a6a2; background: none; border: 0; cursor: pointer; padding: 0; }
       button:focus-visible { outline: 2px solid #81b64c; outline-offset: -2px; }
-      .tab { height: 44px; padding: 0 12px; border-bottom: 2px solid transparent; }
-      .tab:hover { color: #fff; }
-      .tab.on { color: #fff; border-bottom-color: #81b64c; }
+      .title { font-size: 16px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+      .txt { height: 36px; padding: 0 10px; border-radius: 6px; }
+      .txt:hover:not(:disabled) { background: #3a3835; color: #fff; }
+      .txt:disabled { opacity: .4; cursor: default; }
       .grow { flex: 1; align-self: stretch; }
-      .dot { width: 8px; height: 8px; border-radius: 50%; background: #6b6965; margin: 0 8px; }
-      .dot.ready { background: #81b64c; } .dot.loading { background: #e6b72e; } .dot.error { background: #d6453d; }
       .ic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; }
       .ic:hover { background: #3a3835; color: #fff; }
       .body { position: relative; flex: 1; min-height: 0; }
@@ -64,11 +63,12 @@
     <div class="win" role="dialog" aria-label="ChessCraft" hidden>
       <div class="bar" title="Drag to move. Double-click to put it back in the corner.">
         <img class="logo" alt="" src="${ORIGIN}/icons/icon48.png">
-        <button class="tab" data-mode="analyze">Analyze</button>
-        <button class="tab" data-mode="play">Play</button>
+        <button class="ic" data-press="back" aria-label="Back to start" hidden>${icon('<path d="M12.5 4l-6 6 6 6"/>')}</button>
+        <span class="title">ChessCraft</span>
         <span class="grow"></span>
-        <span class="dot"></span>
-        <button class="ic" data-do="settings" title="Engine settings" aria-label="Engine settings">${icon('<path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>')}</button>
+        <button class="txt" data-press="undo" hidden>Undo</button>
+        <button class="txt" data-press="flip" hidden>Flip</button>
+        <button class="ic" data-press="gear" title="Settings" aria-label="Settings">${icon('<path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>')}</button>
         <button class="ic" data-do="full" title="Open full size in a tab" aria-label="Open full size in a tab">${icon('<path d="M11.5 4H16v4.5M16 4l-6 6M8 5H4v11h11v-4"/>')}</button>
         <button class="ic" data-do="min" title="Minimize" aria-label="Minimize">${icon('<path d="M4.5 10h11"/>')}</button>
       </div>
@@ -110,7 +110,7 @@
     frame.title = "ChessCraft";
     q(".body").append(frame);
   }
-  function unmount() { frame?.remove(); frame = null; q(".dot").className = "dot"; }
+  function unmount() { frame?.remove(); frame = null; }
 
   function render() {
     const show = state.open && !paused;
@@ -129,8 +129,7 @@
   bar.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.dataset.mode) post({ type: "mode", value: b.dataset.mode });
-    else if (b.dataset.do === "settings") post({ type: "settings" });
+    if (b.dataset.press) post({ type: "press", value: b.dataset.press });
     else if (b.dataset.do === "min") setOpen(false);
     else if (b.dataset.do === "full") post({ type: "full" });
   });
@@ -182,9 +181,12 @@
     const m = e.data;
     if (m.type === "state") {
       frame.classList.add("ready");
-      root.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.mode === m.mode));
-      q(".dot").className = "dot " + m.engine;
-      q(".dot").title = m.label;
+      q(".title").textContent = m.title;
+      const on = (name, v) => { q(`[data-press="${name}"]`).hidden = !v; };
+      on("back", m.back); on("undo", m.undo); on("flip", m.flip); on("gear", m.home);
+      q('[data-press="undo"]').disabled = !m.undoOn;
+      q(".logo").hidden = m.back;
+      q('[data-do="full"]').hidden = !m.home;
     } else if (m.type === "popped-out") {
       setOpen(false);
       unmount(); // reopening loads whatever was done in the full tab

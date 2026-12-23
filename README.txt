@@ -14,37 +14,29 @@ INSTALL (Chrome, Edge, Brave, Arc — any Chromium browser)
 
 THE PANEL ON CHESS.COM
 - Drag the top bar to move it, drag any edge or corner to resize it. Double-click the bar to reset it.
-- "-" shrinks it to a small knight button. The arrow button opens the full-size version in a tab.
-- Your game, position and panel spot are kept when you move between chess.com pages.
+- "-" shrinks it to a small knight button. The arrow button on the start screen opens it full size in a tab.
+- Your board and your game are kept when you move between chess.com pages.
 - It never reads the chess.com board. During a game against another person it turns itself off,
   and comes back when the game is over. Bot games don't turn it off.
 
-PLAY
-- Pick your side, engine strength (Maximum = no limits) and how long it thinks per move.
-- More think time = stronger. Click or drag pieces to move.
-- Take back, resign, and after the game hit "Review game" for a full breakdown.
-- Your game is saved if you close the tab or the panel.
+FIND THE BEST MOVE
+- Drag pieces anywhere, or tap a piece and then a square. Drag a piece off the board to remove it.
+- Black pieces are above the board, white pieces below. "Erase" removes one piece, "Clear" removes all.
+- Set whose turn it is. The arrow shows the best move and "Play it" plays it.
+- A legal move for the side to play counts as a move and switches the turn. Any other drag just places the piece.
+- The bar on the left shows who is ahead.
 
-ANALYZE
-- Paste any PGN (chess.com / lichess "Copy PGN" works), a FEN, or open a .pgn file.
-- Arrow keys step through moves, F flips the board.
-- Engine shows the top 1–5 lines with arrows; click a line to play its first move.
-- Make your own moves on the board to explore side lines; "Back to game" returns.
-- "Run review" grades every move (best / excellent / good / inaccuracy / mistake / blunder),
-  gives each side an accuracy score, and draws an evaluation graph you can click.
+CHECK MY GAME
+- Pick a game you played here, or paste one (chess.com and lichess "Copy PGN" both work).
+- It finds your mistakes and shows what was better. Use the arrows or the slider to see every move.
+- Pasting a position (FEN) opens it on the "Best move" board.
 
-SET UP ANY POSITION (Analyze tab → "✎ Edit board" or "Set up a position")
-- Click a piece in the palette, then click squares to drop it (click again to remove it).
-- Or drag pieces from the palette straight onto the board.
-- "Move" tool: drag pieces anywhere. Drag a piece off the board, right-click it,
-  or use the Eraser to delete it.
-- Set whose turn it is and castling rights; Stockfish shows the best move live as you build.
-- "Analyze this position" lets you play moves for both sides from there;
-  "Play Stockfish from here" starts a game against the engine from that position.
+PLAY THE COMPUTER
+- Pick a side and one of five levels, from Easy to Unbeatable (full strength).
+- Undo, Hint and Give up are under the board. Leaving mid-game is fine: "Play the computer" brings it back.
 
-SETTINGS (gear icon)
-- Threads: more = stronger/faster. Defaults to your core count minus one.
-- Hash: bigger helps long thinks. 256 MB is a good default.
+SETTINGS (on the start screen)
+- Computer power: how much of your computer Stockfish may use.
 
 Credits / licenses
 - Stockfish 19 via stockfish.js (GPL-3.0) — see engine/COPYING-stockfish.txt

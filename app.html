@@ -1,247 +1,71 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <title>ChessCraft</title>
-  <link rel="icon" href="icons/icon32.png">
-  <script src="js/boot.js"></script>
-  <link rel="stylesheet" href="app.css">
+<meta charset="utf-8">
+<title>ChessCraft</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icons/icon32.png">
+<script src="js/boot.js"></script>
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <div id="sprite-holder"></div>
+<div id="sprite" hidden></div>
 
-  <header class="topbar">
-    <div class="brand"><img src="icons/icon48.png" alt=""><span>ChessCraft</span></div>
-    <nav class="tabs">
-      <button class="tab active" data-mode="play">Play</button>
-      <button class="tab" data-mode="analyze">Analyze</button>
-    </nav>
-    <div class="engine-chip" id="engine-chip" title="Engine status">
-      <span class="dot" id="engine-dot"></span><span id="engine-label">Loading engine…</span>
-    </div>
-    <button class="icon-btn" id="settings-btn" title="Engine settings" aria-label="Engine settings"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg></button>
+<main id="panel" data-screen="home">
+  <header>
+    <button id="back" class="ico" aria-label="Back to start" hidden></button>
+    <h1 id="title">ChessCraft</h1>
+    <button id="undo" class="tool" hidden></button>
+    <button id="flip" class="tool" hidden></button>
+    <button id="gear" class="ico" aria-label="Settings"></button>
   </header>
 
-  <main class="layout">
-    <section class="board-col">
-      <div class="board-wrap">
-        <div class="evalbar" id="evalbar" title="Evaluation">
-          <div class="evalbar-white" id="evalbar-white"></div>
-          <span class="evalbar-text" id="evalbar-text">0.0</span>
-        </div>
-        <div id="board"></div>
-      </div>
-      <div class="board-controls">
-        <button class="ctl" id="nav-first" title="Start (↑)" aria-label="Start"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4v12M15 5l-6 5 6 5"/></svg></button>
-        <button class="ctl" id="nav-prev" title="Back (←)" aria-label="Back"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 5l-6 5 6 5"/></svg></button>
-        <button class="ctl" id="nav-next" title="Forward (→)" aria-label="Forward"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5l6 5-6 5"/></svg></button>
-        <button class="ctl" id="nav-last" title="End (↓)" aria-label="End"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M15 4v12M5 5l6 5-6 5"/></svg></button>
-        <span class="spacer"></span>
-        <button class="ctl" id="flip-btn" title="Flip board (F)" aria-label="Flip board"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 16V4.5M3.5 7.5l3-3 3 3M13.5 4v11.5M10.5 12.5l3 3 3-3"/></svg></button>
-      </div>
-    </section>
+  <section id="s-home">
+    <h2>What do you want to do?</h2>
+    <button class="card" data-go="best"><span class="pic" id="pic-best"></span><span><b>Find the best move</b><small>From a video, book or old game</small></span></button>
+    <button class="card" data-go="pick"><span class="pic" id="pic-check"></span><span><b>Check my game</b><small>See where it went wrong</small></span></button>
+    <button class="card" data-go="setup"><span class="pic" id="pic-play"></span><span><b>Play the computer</b><small>Easy to unbeatable</small></span></button>
+  </section>
 
-    <!-- PLAY -->
-    <section class="panel" id="panel-play">
-      <div class="card" id="play-setup">
-        <h2>Play Stockfish</h2>
-        <label class="field-label">Your side</label>
-        <div class="seg" id="color-seg">
-          <button data-v="w" class="active">White</button>
-          <button data-v="random">Random</button>
-          <button data-v="b">Black</button>
-        </div>
-        <div class="row2">
-          <div>
-            <label class="field-label" for="strength-sel">Engine strength</label>
-            <select id="strength-sel">
-              <option value="max" selected>Maximum</option>
-              <option value="3000">Limited · 3000 Elo</option>
-              <option value="2700">Limited · 2700 Elo</option>
-              <option value="2400">Limited · 2400 Elo</option>
-              <option value="2100">Limited · 2100 Elo</option>
-              <option value="1800">Limited · 1800 Elo</option>
-              <option value="1500">Limited · 1500 Elo</option>
-              <option value="1350">Limited · 1350 Elo</option>
-            </select>
-          </div>
-          <div>
-            <label class="field-label" for="time-sel">Engine think time</label>
-            <select id="time-sel">
-              <option value="1000">1 second / move</option>
-              <option value="3000" selected>3 seconds / move</option>
-              <option value="5000">5 seconds / move</option>
-              <option value="10000">10 seconds / move</option>
-              <option value="30000">30 seconds / move</option>
-            </select>
-          </div>
-        </div>
-        <details class="fen-start">
-          <summary>Start from a custom position (FEN)</summary>
-          <input type="text" id="play-fen" placeholder="Leave empty for the normal starting position" spellcheck="false">
-        </details>
-        <button class="primary wide" id="start-btn">Start game</button>
-      </div>
+  <section id="s-setup" hidden>
+    <h2>Pick your side</h2>
+    <div class="sides" id="sides"></div>
+    <h2>How hard?</h2>
+    <div class="levels" id="levels"></div>
+    <button class="go wide" id="start">Start</button>
+  </section>
 
-      <div class="card hidden" id="play-live">
-        <div class="status-line">
-          <div id="play-status">Your move</div>
-          <div class="thinking hidden" id="thinking"><span></span><span></span><span></span></div>
-        </div>
-        <div class="sub" id="play-sub"></div>
-        <div class="movelist" id="play-moves"></div>
-        <div class="result hidden" id="play-result"></div>
-        <div class="btn-row">
-          <button id="takeback-btn">Take back</button>
-          <button id="resign-btn" class="danger">Resign</button>
-          <button id="review-btn" class="primary hidden">Review game</button>
-          <button id="newgame-btn">New game</button>
-        </div>
-        <label class="check"><input type="checkbox" id="show-eval"> Show engine evaluation while playing</label>
-      </div>
-    </section>
-
-    <!-- ANALYZE -->
-    <section class="panel hidden" id="panel-analyze">
-      <div class="card" id="load-card">
-        <div class="collapsed-row">
-          <span class="muted">Game loaded</span>
-          <button class="small" id="load-another">Load another game</button>
-        </div>
-        <h2>Analyze a game</h2>
-        <textarea id="pgn-input" spellcheck="false" placeholder="Paste a PGN (from chess.com, lichess, anywhere) or a FEN position…"></textarea>
-        <div class="btn-row">
-          <button class="primary" id="load-btn">Load</button>
-          <label class="filebtn">Open .pgn file<input type="file" id="pgn-file" accept=".pgn,.txt"></label>
-          <button id="setup-btn">Set up a position</button>
-        </div>
-        <select id="game-pick" class="hidden" title="Choose a game from this PGN"></select>
-        <div class="error hidden" id="load-error"></div>
-      </div>
-
-      <div class="card" id="analysis-card">
-        <div class="card-head">
-          <div class="game-title" id="game-title">Starting position</div>
-          <div class="head-actions">
-            <button class="small" id="edit-btn" title="Add, remove or move pieces freely">Edit board</button>
-            <button class="small" id="copy-fen">Copy FEN</button>
-            <button class="small" id="copy-pgn">Copy PGN</button>
-          </div>
-        </div>
-        <div class="engine-head">
-          <label class="switch"><input type="checkbox" id="engine-toggle" checked><span></span> Engine</label>
-          <select id="multipv-sel" title="Number of lines">
-            <option value="1">1 line</option>
-            <option value="2">2 lines</option>
-            <option value="3" selected>3 lines</option>
-            <option value="5">5 lines</option>
-          </select>
-          <span class="depth" id="depth-info"></span>
-        </div>
-        <div class="lines" id="lines"></div>
-        <div class="feedback hidden" id="feedback"></div>
-        <div class="variation-bar hidden" id="variation-bar">
-          <span>Exploring a side line</span><button class="small" id="back-to-game">Back to game</button>
-        </div>
-        <div class="movelist" id="analyze-moves"></div>
-      </div>
-
-      <div class="card" id="review-card">
-        <div class="card-head">
-          <h3>Game review</h3>
-          <div class="head-actions">
-            <select id="review-depth">
-              <option value="12" title="Depth 12">Fast</option>
-              <option value="16" selected title="Depth 16">Standard</option>
-              <option value="20" title="Depth 20">Deep</option>
-            </select>
-            <button class="primary small" id="review-run">Run review</button>
-          </div>
-        </div>
-        <div class="progress hidden" id="review-progress"><div id="review-bar"></div><span id="review-pct"></span></div>
-        <div id="review-summary" class="hidden"></div>
-        <svg id="eval-graph" class="hidden" viewBox="0 0 600 120" preserveAspectRatio="none"></svg>
-      </div>
-
-      <!-- board editor -->
-      <div class="card hidden" id="editor-card">
-        <div class="card-head">
-          <h2 style="margin:0">Set up a position</h2>
-        </div>
-        <p class="muted hint">Pick a piece and click squares to place it (click again to remove). Drag pieces anywhere, drag them off the board or right-click to delete.</p>
-        <div class="palette" id="palette"></div>
-        <div class="tool-row">
-          <button class="tool active" data-tool="move" title="Drag pieces around">Move</button>
-          <button class="tool" data-tool="erase" title="Click pieces to delete them">Eraser</button>
-          <span class="spacer"></span>
-          <button class="small" id="ed-start">Start position</button>
-          <button class="small" id="ed-clear">Clear</button>
-        </div>
-
-        <label class="field-label">Side to move</label>
-        <div class="seg" id="ed-turn">
-          <button data-v="w" class="active">White to move</button>
-          <button data-v="b">Black to move</button>
-        </div>
-
-        <label class="field-label">Castling rights</label>
-        <div class="castle-grid">
-          <label class="check"><input type="checkbox" data-c="K"> White O-O</label>
-          <label class="check"><input type="checkbox" data-c="Q"> White O-O-O</label>
-          <label class="check"><input type="checkbox" data-c="k"> Black O-O</label>
-          <label class="check"><input type="checkbox" data-c="q"> Black O-O-O</label>
-        </div>
-
-        <label class="field-label" for="ed-fen">FEN</label>
-        <input type="text" id="ed-fen" spellcheck="false">
-        <div class="error hidden" id="ed-error"></div>
-
-        <div class="ed-eval" id="ed-eval"></div>
-
-        <div class="btn-row">
-          <button class="primary" id="ed-done">Analyze this position</button>
-          <button id="ed-play">Play Stockfish from here</button>
-          <button id="ed-cancel">Cancel</button>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- settings -->
-  <div class="modal hidden" id="settings-modal">
-    <div class="modal-box">
-      <h3>Engine settings</h3>
-      <div class="kv"><span>Engine</span><b id="set-flavor">–</b></div>
-      <label class="field-label" for="threads-in">Threads <span class="muted" id="threads-max"></span></label>
-      <input type="range" id="threads-in" min="1" max="8" value="4"><div class="muted" id="threads-val"></div>
-      <label class="field-label" for="hash-sel">Hash (transposition table)</label>
-      <select id="hash-sel">
-        <option value="32">32 MB</option>
-        <option value="64">64 MB</option>
-        <option value="128">128 MB</option>
-        <option value="256" selected>256 MB</option>
-        <option value="512">512 MB</option>
-        <option value="1024">1024 MB</option>
-      </select>
-      <p class="muted small-note">More threads and hash make Stockfish stronger and faster, but use more CPU and memory.</p>
-      <div class="btn-row right">
-        <button id="settings-cancel">Cancel</button>
-        <button class="primary" id="settings-save">Save</button>
-      </div>
+  <section id="s-pick" hidden>
+    <h2>Pick a game</h2>
+    <div id="games"></div>
+    <div id="paste" hidden>
+      <label for="pgn">Paste a game (PGN) or a position (FEN)</label>
+      <textarea id="pgn" spellcheck="false" placeholder="1. e4 e5 2. Nf3 …"></textarea>
+      <p id="pgn-bad" role="alert"></p>
+      <div class="ask"><span>You were</span><div class="seg" id="was"></div></div>
     </div>
-  </div>
+    <button class="wide" id="paste-btn">Paste a game</button>
+  </section>
 
-  <div class="modal hidden" id="ask-modal" role="alertdialog" aria-labelledby="ask-text">
-    <div class="modal-box">
-      <h3 id="ask-text"></h3>
-      <div class="btn-row right">
-        <button id="ask-no">Cancel</button>
-        <button class="primary" id="ask-yes"></button>
-      </div>
+  <section id="s-power" hidden>
+    <h2>Computer power</h2>
+    <p class="why">More power finds better moves, but works your computer harder.</p>
+    <div class="levels" id="powers"></div>
+    <p class="about">Runs <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish 19</a> on your computer. Nothing is sent anywhere.</p>
+  </section>
+
+  <section id="s-board" hidden>
+    <div id="top" class="strip"></div>
+    <div id="mid">
+      <div id="bar" role="img"><div id="bar-w"></div></div>
+      <div id="board" role="application" aria-label="Chess board"></div>
+      <p id="tip" hidden>Drag a piece. Or tap one, then tap a square.</p>
     </div>
-  </div>
+    <div id="bottom" class="strip"></div>
+    <div id="foot"></div>
+  </section>
+</main>
 
-  <div class="toast hidden" id="toast"></div>
-  <script type="module" src="js/app.js"></script>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>
