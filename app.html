@@ -8,12 +8,14 @@
 <script src="js/boot.js"></script>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="wide.css">
+<link rel="stylesheet" href="look.css">
 </head>
 <body>
 <div id="sprite" hidden></div>
 
 <main id="panel" data-screen="home">
   <header>
+    <button id="mark" aria-label="ChessCraft, back to start"><svg class="moon" viewBox="16 -24 168 228" width="28" height="38" aria-hidden="true"><path class="m" d="M100 -24A56 56 0 0 0 62.500 73.600H56A11.700 11.700 0 0 0 56 97H66C63 130 50 146 28 160Q18 167 18 178V190Q18 202 30 202H170Q182 202 182 190V178Q182 167 172 160C150 146 137 130 134 97H144A11.700 11.700 0 0 0 144 73.600H137.500A56 56 0 0 0 100 -24Z"/><path class="c" d="M48 208C70 184 126 184 122 166C118 150 82 150 84 128C86 112 101 108 100.500 78C106 110 100 116 101 128C103 146 156 144 158 168C160 190 122 188 114 208Z"/><path class="c" stroke-width="3.420" stroke-linejoin="round" transform="translate(103 31) rotate(-14)" d="M20.87 -31.76A38 38 0 1 0 20.87 31.76A33.250 33.250 0 1 1 20.87 -31.76Z"/></svg><span>ChessCraft</span></button>
     <button id="back" class="ico" aria-label="Back to start" hidden></button>
     <h1 id="title">ChessCraft</h1>
     <button id="undo" class="tool" hidden></button>
@@ -24,12 +26,13 @@
   <section id="s-home">
     <h2>What do you want to do?</h2>
     <button class="card" id="seen" hidden><span id="seen-pic"></span><span><b>Use the board you were looking at</b><small id="seen-from"></small></span></button>
-    <button class="card" data-go="best"><span class="pic" id="pic-best"></span><span><b>Find the best move</b><small>Use a picture or set up the board</small></span></button>
-    <button class="card" data-go="pick"><span class="pic" id="pic-check"></span><span><b>Check my game</b><small>See mistakes, try other moves</small></span></button>
-    <button class="card" data-go="setup"><span class="pic" id="pic-play"></span><span><b>Play the computer</b><small>Easy to unbeatable</small></span></button>
+    <button class="pop" data-go="best"><span class="fig"><img src="crew/wizard.webp" alt=""></span><b>Find the<br>best move</b><i class="arr"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.500 6l6 6-6 6"/></svg></i></button>
+    <button class="pop" data-go="pick"><span class="fig"><img src="crew/detective.webp" alt=""></span><b>Check<br>my game</b><i class="arr"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.500 6l6 6-6 6"/></svg></i></button>
+    <button class="pop" data-go="setup"><span class="fig"><img src="crew/robot.webp" alt=""></span><b>Play the<br>computer</b><i class="arr"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.500 6l6 6-6 6"/></svg></i></button>
   </section>
 
   <section id="s-setup" hidden>
+    <span class="peek"><img src="crew/robot.webp" alt=""></span>
     <h2>Pick your side</h2>
     <div class="sides" id="sides"></div>
     <h2>How hard?</h2>
@@ -38,6 +41,7 @@
   </section>
 
   <section id="s-pick" hidden>
+    <span class="peek"><img src="crew/detective.webp" alt=""></span>
     <h2>Pick a game</h2>
     <div id="me"></div>
     <div id="games"></div>
@@ -80,6 +84,7 @@
   </section>
 
   <section id="s-who" hidden>
+    <span class="peek"><img src="crew/wizard.webp" alt=""></span>
     <h2>Who’s picking the move?</h2>
     <div class="levels" id="whos"></div>
     <p class="about" id="who-note"></p>
@@ -97,7 +102,7 @@
   </section>
 </main>
 
-<div id="playing" role="status" hidden><p><b>Paused during your game</b>ChessCraft turned itself off and comes back when your game is over, because using an engine in a live game breaks chess.com’s rules. This note is from ChessCraft. Nothing was sent to chess.com.</p></div>
+<div id="playing" role="status" hidden><svg class="moon" viewBox="16 -24 168 228" width="84" height="114" aria-hidden="true"><path class="m" d="M100 -24A56 56 0 0 0 62.500 73.600H56A11.700 11.700 0 0 0 56 97H66C63 130 50 146 28 160Q18 167 18 178V190Q18 202 30 202H170Q182 202 182 190V178Q182 167 172 160C150 146 137 130 134 97H144A11.700 11.700 0 0 0 144 73.600H137.500A56 56 0 0 0 100 -24Z"/><path class="c" d="M48 208C70 184 126 184 122 166C118 150 82 150 84 128C86 112 101 108 100.500 78C106 110 100 116 101 128C103 146 156 144 158 168C160 190 122 188 114 208Z"/><path class="c" stroke-width="3.420" stroke-linejoin="round" transform="translate(103 31) rotate(-14)" d="M20.87 -31.76A38 38 0 1 0 20.87 31.76A33.250 33.250 0 1 1 20.87 -31.76Z"/></svg><p><b>Paused during your game</b>ChessCraft turned itself off and comes back when your game is over, because using an engine in a live game breaks chess.com’s rules. This note is from ChessCraft. Nothing was sent to chess.com.</p></div>
 
 <script type="module" src="js/app.js"></script>
 </body>

@@ -11,11 +11,11 @@ INSTALL (Chrome, Edge, Brave, Arc — any Chromium browser)
 3. Turn on "Developer mode" (top-right toggle).
 4. Click "Load unpacked" and pick the unzipped folder (the one containing manifest.json).
 5. Go to chess.com. The panel is in the bottom-right corner.
-6. Pin the green knight icon. On chess.com it shows/hides the panel. Anywhere else it opens ChessCraft as a full page.
+6. Pin the yellow moon pawn icon. On chess.com it shows/hides the panel. Anywhere else it opens ChessCraft as a full page.
 
 THE PANEL ON CHESS.COM
 - Drag the top bar to move it, drag any edge or corner to resize it. Double-click the bar to reset it.
-- "-" shrinks it to a small knight button. The arrow button on the start screen opens it full size in a tab.
+- "-" shrinks it to a small moon pawn button. The arrow button on the start screen opens it full size in a tab.
 - Your board and your game are kept when you move between chess.com pages.
 - It reads your chess.com name from the page, so it can list your games. It never reads the board. During a game against another person it turns itself off,
   and comes back when the game is over. The full page pauses too. Bot games don't turn it off.
@@ -59,4 +59,5 @@ Credits / licenses
 - Stockfish 19 via stockfish.js (GPL-3.0) — see engine/COPYING-stockfish.txt
 - Player levels: Maia chess networks by CSSLab (GPL-3.0) — see human/LICENSE-maia.txt
 - chess.js (BSD-2-Clause) — lib/
+- Nunito font (SIL Open Font License 1.1) — see fonts/LICENSE-nunito.txt
 - Piece set: Cburnett (CC BY-SA 3.0), sprite from cm-chessboard (MIT), see assets/

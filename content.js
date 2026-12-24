@@ -23,6 +23,18 @@
   const host = document.createElement(TAG);
   const root = host.attachShadow({ mode: "open" });
   const icon = (d) => `<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const moon = (w, h) => `<svg class="moon" viewBox="16 -24 168 228" width="${w}" height="${h}" aria-hidden="true"><path class="m" d="M100 -24A56 56 0 0 0 62.500 73.600H56A11.700 11.700 0 0 0 56 97H66C63 130 50 146 28 160Q18 167 18 178V190Q18 202 30 202H170Q182 202 182 190V178Q182 167 172 160C150 146 137 130 134 97H144A11.700 11.700 0 0 0 144 73.600H137.500A56 56 0 0 0 100 -24Z"/><path class="c" d="M48 208C70 184 126 184 122 166C118 150 82 150 84 128C86 112 101 108 100.500 78C106 110 100 116 101 128C103 146 156 144 158 168C160 190 122 188 114 208Z"/><path class="c" stroke-width="3.420" stroke-linejoin="round" transform="translate(103 31) rotate(-14)" d="M20.87 -31.76A38 38 0 1 0 20.87 31.76A33.250 33.250 0 1 1 20.87 -31.76Z"/></svg>`;
+  // Text as shapes (letters.js), with the words still there for screen readers.
+  const word = (t, size, weight) => chesscraftWord(t, size, weight)?.svg ?? t;
+  function lines(t, size, weight, width) {
+    const out = [""];
+    for (const w of t.split(" ")) {
+      const next = (out.at(-1) + " " + w).trim();
+      if ((chesscraftWord(next, size, weight)?.w ?? 0) > width) out.push(w); else out[out.length - 1] = next;
+    }
+    return out.map((l) => word(l, size, weight)).join("");
+  }
+  const WHY = ["Paused during your game", "ChessCraft turned itself off and comes back when the game is over, because using an engine in a live game breaks chess.com’s rules. This note is from ChessCraft. Nothing was sent to chess.com."];
   root.innerHTML = `
     <style>
       :host { all: initial; }
@@ -33,22 +45,23 @@
       }
       [hidden] { display: none !important; }
       .win {
-        display: flex; flex-direction: column; overflow: hidden; background: #262522; border-radius: 10px;
+        display: flex; flex-direction: column; overflow: hidden; background: #1f1d18; border-radius: 10px;
         box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 14px 44px rgba(0,0,0,.55);
       }
       .bar { flex: none; display: flex; align-items: center; height: 44px; padding: 0 6px 0 10px; background: #1f1e1b; cursor: grab; user-select: none; touch-action: none; }
       .moving .bar { cursor: grabbing; }
       .moving iframe { pointer-events: none; }
-      .logo { width: 22px; height: 22px; margin-right: 8px; pointer-events: none; }
-      button { font: inherit; color: #a7a6a2; background: none; border: 0; cursor: pointer; padding: 0; }
-      button:focus-visible { outline: 2px solid #81b64c; outline-offset: -2px; }
-      .title { font-size: 16px; font-weight: 700; white-space: nowrap; pointer-events: none; }
-      .txt { height: 36px; padding: 0 10px; border-radius: 6px; }
-      .txt:hover:not(:disabled) { background: #3a3835; color: #fff; }
+      .word { display: block; } .m { fill: #ffc83d; } .c { fill: var(--cut); stroke: var(--cut); }
+      .logo { display: block; --cut: #1f1e1b; margin: 0 9px 0 2px; pointer-events: none; }
+      button { font: inherit; color: #cfc9ba; background: none; border: 0; cursor: pointer; padding: 0; }
+      button:focus-visible { outline: 2px solid #ffc83d; outline-offset: -2px; }
+      .title { font-size: 17px; font-weight: 800; white-space: nowrap; pointer-events: none; }
+      .txt { height: 36px; padding: 0 10px; border-radius: 10px; }
+      .txt:hover:not(:disabled) { background: #3d3a33; color: #fff; }
       .txt:disabled { opacity: .4; cursor: default; }
       .grow { flex: 1; align-self: stretch; }
-      .ic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; }
-      .ic:hover { background: #3a3835; color: #fff; }
+      .ic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; }
+      .ic:hover { background: #3d3a33; color: #fff; }
       .body { position: relative; flex: 1; min-height: 0; }
       iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; color-scheme: dark; }
       iframe.ready { opacity: 1; }
@@ -59,23 +72,23 @@
       .nw { left: 0; top: 0; cursor: nwse-resize; } .se { right: 0; bottom: 0; cursor: nwse-resize; }
       .ne { right: 0; top: 0; cursor: nesw-resize; } .sw { left: 0; bottom: 0; cursor: nesw-resize; }
       .pill {
-        right: ${GAP}px; bottom: ${GAP}px; width: 48px; height: 48px; border-radius: 12px; background: #262522;
+        right: ${GAP}px; bottom: ${GAP}px; width: 48px; height: 48px; border-radius: 14px; background: #262522; --cut: #262522;
         display: grid; place-items: center; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 6px 20px rgba(0,0,0,.45);
       }
-      .pill:hover { background: #3a3835; }
-      .pill img { width: 30px; height: 30px; display: block; }
-      .pill.paused img { filter: grayscale(1); opacity: .5; }
-      .note { right: ${GAP}px; bottom: ${GAP + 58}px; width: 250px; padding: 12px 14px; border-radius: 10px; background: #262522; font-weight: 400; color: #d5d4d1; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 6px 20px rgba(0,0,0,.45); }
-      .note b { display: block; color: #fff; margin-bottom: 3px; }
+      .pill:hover { background: #3d3a33; --cut: #3d3a33; }
+      .pill svg { display: block; }
+      .pill.paused .m { fill: #8b867b; }
+      .note { right: ${GAP}px; bottom: ${GAP + 58}px; width: 270px; padding: 14px 16px; border-radius: 16px; background: #262522; color: #dcd7ca; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 6px 20px rgba(0,0,0,.45); }
+      .note b { display: block; color: #fff; margin-bottom: 4px; }
     </style>
     <div class="win" role="dialog" aria-label="ChessCraft" hidden>
       <div class="bar" title="Drag to move. Double-click to put it back in the corner.">
-        <img class="logo" alt="" src="${ORIGIN}/icons/icon48.png">
+        <span class="logo">${moon(20, 27)}</span>
         <button class="ic" data-press="back" aria-label="Back to start" hidden>${icon('<path d="M12.5 4l-6 6 6 6"/>')}</button>
-        <span class="title">ChessCraft</span>
+        <span class="title" role="heading" aria-level="1" aria-label="ChessCraft">${word("ChessCraft", 17, 900)}</span>
         <span class="grow"></span>
-        <button class="txt" data-press="undo" hidden>Undo</button>
-        <button class="txt" data-press="flip" hidden>Flip</button>
+        <button class="txt" data-press="undo" aria-label="Undo" hidden>${word("Undo", 14, 800)}</button>
+        <button class="txt" data-press="flip" aria-label="Flip the board" hidden>${word("Flip", 14, 800)}</button>
         <button class="ic" data-press="gear" title="Settings" aria-label="Settings">${icon('<path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>')}</button>
         <button class="ic" data-do="full" title="Open full size in a tab" aria-label="Open full size in a tab">${icon('<path d="M11.5 4H16v4.5M16 4l-6 6M8 5H4v11h11v-4"/>')}</button>
         <button class="ic" data-do="min" title="Minimize" aria-label="Minimize">${icon('<path d="M4.5 10h11"/>')}</button>
@@ -83,8 +96,8 @@
       <div class="body"></div>
       ${["n", "s", "e", "w", "nw", "ne", "sw", "se"].map((d) => `<div class="rz ${d}" data-rz="${d}"></div>`).join("")}
     </div>
-    <button class="pill" aria-label="Open ChessCraft" hidden><img alt="" src="${ORIGIN}/icons/icon48.png"></button>
-    <div class="note" role="status" hidden><b>Paused during your game</b>ChessCraft turned itself off and comes back when the game is over, because using an engine in a live game breaks chess.com’s rules. This note is from ChessCraft. Nothing was sent to chess.com.</div>`;
+    <button class="pill" aria-label="Open ChessCraft" hidden>${moon(22, 30)}</button>
+    <div class="note" role="status" aria-label="${WHY.join(". ")}" hidden><b>${word(WHY[0], 16, 900)}</b>${lines(WHY[1], 14, 600, 238)}</div>`;
   const q = (s) => root.querySelector(s);
   const win = q(".win"), pill = q(".pill"), note = q(".note"), bar = q(".bar");
 
@@ -221,7 +234,7 @@
     if (m.type === "state") {
       frame.classList.add("ready");
       if (gameOver) { gameOver = false; post({ type: "game-over" }); }
-      q(".title").textContent = m.title;
+      if (q(".title").ariaLabel !== m.title) { q(".title").ariaLabel = m.title; q(".title").innerHTML = word(m.title, 17, 900); }
       const on = (name, v) => { q(`[data-press="${name}"]`).hidden = !v; };
       on("back", m.back); on("undo", m.undo); on("flip", m.flip); on("gear", m.home);
       q('[data-press="undo"]').disabled = !m.undoOn;

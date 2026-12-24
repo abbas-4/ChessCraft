@@ -24,4 +24,5 @@ ChessCraft is licensed under the [GNU GPL v3](LICENSE). Bundled third-party work
 - Stockfish 19 via [stockfish.js](https://github.com/nmrugg/stockfish.js): GPL-3.0. Engine source: [Stockfish](https://github.com/official-stockfish/Stockfish).
 - Player levels: [Maia](https://github.com/CSSLab/maia-chess) networks by CSSLab: GPL-3.0, see `human/LICENSE-maia.txt`
 - chess.js: BSD-2-Clause, see `lib/LICENSE-chess.js.txt`
+- [Nunito](https://github.com/googlefonts/nunito) font: SIL Open Font License 1.1, see `fonts/LICENSE-nunito.txt`
 - Chess pieces by Cburnett: [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), sprite from cm-chessboard (MIT), see `assets/`

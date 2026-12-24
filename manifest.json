@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ChessCraft",
-  "version": "2.2.3",
+  "version": "2.3.0",
   "description": "See where your chess.com games went wrong, find the best move from a picture of a board, or play the computer.",
   "minimum_chrome_version": "116",
   "action": {
@@ -27,13 +27,13 @@
   "content_scripts": [
     {
       "matches": ["https://www.chess.com/*", "https://chess.com/*"],
-      "js": ["content.js"],
+      "js": ["letters.js", "content.js"],
       "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["app.html", "icons/icon48.png"],
+      "resources": ["app.html"],
       "matches": ["https://www.chess.com/*", "https://chess.com/*"]
     }
   ],

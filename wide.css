@@ -6,7 +6,6 @@
 html:not(.embed) body { padding: 0; gap: 0; }
 html:not(.embed) #panel { width: 100%; height: auto; min-height: 100dvh; border-radius: 0; box-shadow: none; overflow: visible; background: var(--ground); }
 html:not(.embed) header { position: sticky; top: 0; z-index: 10; }
-html:not(.embed) header::before { content: ""; flex: none; width: 30px; height: 30px; margin-left: 10px; border-radius: 7px; background: url(icons/icon48.png) center / cover; }
 html:not(.embed) #back:not([hidden]) { order: -1; } /* small windows: the back button sits in the corner */
 html:not(.embed) section { overflow: visible; min-height: auto; }
 html:not(.embed) .card, html:not(.embed) .levels button, html:not(.embed) .sides button, html:not(.embed) .say { background: #2b2926; }
@@ -20,10 +19,6 @@ html:not(.embed) #games [data-game] { box-shadow: none; background: linear-gradi
 @media (max-width: 999.9px) {
   html:not(.embed) section { width: min(100%, 640px); margin: 0 auto; }
   html:not(.embed) #s-board { width: min(100%, calc(var(--b) + 54px)); }
-  html:not(.embed) #s-home { padding-bottom: 24px; }
-}
-@media (max-width: 999.9px) and (min-height: 760px) {
-  html:not(.embed) #s-home > [data-go] .pic { width: 96px; height: 96px; }
 }
 /* phones held upright: room for the three moves as full rows */
 @media (max-width: 480px) and (min-height: 760px) {
@@ -59,9 +54,6 @@ html:not(.embed) #games [data-game] { box-shadow: none; background: linear-gradi
 
   /* header */
   html:not(.embed) header { height: var(--top); padding: 0 var(--side); gap: 8px; }
-  html:not(.embed) header::before { width: auto; height: 34px; margin: 0; padding-left: 44px; border-radius: 0; background: url(icons/icon48.png) left center / 34px 34px no-repeat; font-size: 21px; font-weight: 700; line-height: 32px; letter-spacing: -.01em; }
-  html:not(.embed) #panel:not([data-screen=home]) header::before { content: "ChessCraft"; margin-right: 14px; }
-  html:not(.embed) [data-screen=home] header::before { padding-left: 36px; }
   html:not(.embed) #back:not([hidden]) { order: 0; }
   html:not(.embed) header h1 { padding: 0; font-size: 18px; font-weight: 600; color: var(--soft); }
   html:not(.embed) [data-screen=home] header h1 { font-size: 21px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; }
@@ -73,18 +65,7 @@ html:not(.embed) #games [data-game] { box-shadow: none; background: linear-gradi
   html:not(.embed) section { padding: 0 var(--side) 56px; }
   html:not(.embed) h2 { margin: clamp(28px, 6vh, 72px) 0 clamp(16px, 2.8vh, 28px); font-size: clamp(30px, 2.6vw, 42px); line-height: 1.15; letter-spacing: -.02em; text-align: center; }
 
-  /* start: one question and a row of picture cards */
-  html:not(.embed) #s-home { --tall: 330px; flex-direction: row; flex-wrap: wrap; justify-content: center; align-content: center; align-items: stretch; gap: clamp(16px, 1.6vw, 28px); padding-top: 24px; padding-bottom: clamp(24px, 6vh, 72px); }
-  html:not(.embed) #s-home:has(#seen:not([hidden])) { --tall: 480px; }
-  html:not(.embed) #s-home > * { flex: 1 0 100%; }
-  html:not(.embed) #s-home > h2 { margin: 0 0 clamp(8px, 2vh, 24px); font-size: clamp(38px, 3.7vw, 68px); letter-spacing: -.03em; line-height: 1.1; }
-  html:not(.embed) #s-home > [data-go] { flex: 1 1 200px; max-width: max(200px, 100dvh - var(--tall)); max-height: none; min-height: 0; padding: 0; flex-direction: column; align-items: stretch; gap: 0; border-radius: 16px; overflow: hidden; }
-  html:not(.embed) #s-home > [data-go] > .pic { width: 100%; height: auto; aspect-ratio: 1; border-radius: 0; }
-  html:not(.embed) #s-home > [data-go] > .pic i { padding: 5%; }
-  html:not(.embed) #s-home > [data-go] > :last-child:not(.pic) { padding: clamp(14px, 1.3vw, 24px) clamp(16px, 1.4vw, 26px) clamp(18px, 1.6vw, 28px); }
-  html:not(.embed) #s-home > [data-go] b { font-size: clamp(20px, 1.6vw, 30px); letter-spacing: -.01em; }
-  html:not(.embed) #s-home > [data-go] small { margin-top: 4px; font-size: clamp(16px, 1.1vw, 22px); }
-
+  /* start */
   html:not(.embed) #seen { max-height: none; min-height: 0; padding: 14px 18px; border-radius: 16px; }
   html:not(.embed) #seen b { font-size: 24px; } html:not(.embed) #seen small { font-size: 18px; }
 

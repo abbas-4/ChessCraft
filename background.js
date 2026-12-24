@@ -10,7 +10,7 @@ async function tellPanel(tabId, type) {
   } catch {
     // Tab was already open when the extension was installed or updated. Inject
     // the panel instead of reloading the page, so nothing on it is lost.
-    await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["letters.js", "content.js"] });
     await chrome.tabs.sendMessage(tabId, { type: "open" });
   }
 }
@@ -86,7 +86,7 @@ async function openFullTab(reload) {
 // already open. Without this they keep the old copy until they're refreshed.
 chrome.runtime.onInstalled.addListener(async () => {
   const tabs = await chrome.tabs.query({ url: ["https://www.chess.com/*", "https://chess.com/*"] });
-  for (const t of tabs) chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["content.js"] }).catch(() => {});
+  for (const t of tabs) chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["letters.js", "content.js"] }).catch(() => {});
 });
 
 let busy = false; // a double click must not open two tabs or lose the picture

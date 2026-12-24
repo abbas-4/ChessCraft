@@ -400,7 +400,8 @@ const game = {
     board.set(mapFromFen(this.c.fen()), { last: l && [l.from, l.to], check: checkSq(this.c), slide });
     const gone = { w: [], b: [] };
     this.c.history({ verbose: true }).forEach((m) => m.captured && gone[m.color].push((m.color === "w" ? "b" : "w") + m.captured));
-    const strip = (c) => `<span class="k ${c === "w" ? "w" : "bk"}">${pieceSvg(c + "k")}</span><b>${c === this.color ? "You" : `Computer · ${LEVELS[this.level].name}`}</b><span class="lost">${gone[c].sort((a, b) => "qrbnp".indexOf(a[1]) - "qrbnp".indexOf(b[1])).map(pieceSvg).join("")}</span>`;
+    const face = (c) => (c === this.color ? `<span class="k ${c === "w" ? "w" : "bk"}">${pieceSvg(c + "k")}</span>` : `<span class="k bot"><img src="crew/robot.webp" alt=""></span>`);
+    const strip = (c) => `${face(c)}<b>${c === this.color ? "You" : `Computer · ${LEVELS[this.level].name}`}</b><span class="lost">${gone[c].sort((a, b) => "qrbnp".indexOf(a[1]) - "qrbnp".indexOf(b[1])).map(pieceSvg).join("")}</span>`;
     const down = board.orientation === "white" ? "w" : "b";
     $("top").className = $("bottom").className = "strip who";
     $("top").innerHTML = strip(down === "w" ? "b" : "w");
@@ -614,7 +615,7 @@ const review = {
     $("bar-was").hidden = true;
     board.set(mapFromFen(this.moves[0].before));
     const ev = (this.ev = []), n = this.moves.length;
-    $("foot").innerHTML = `<div class="stack"><div class="prog"><i id="pr"></i></div></div>`;
+    $("foot").innerHTML = `<div class="stack"><div class="prog"><i id="pr"></i></div><div class="helper"><img src="crew/detective.webp" alt=""></div></div>`;
     for (let k = 0; k <= n; k++) {
       const fen = k < n ? this.moves[k].before : this.moves[n - 1].after, x = k < n ? chessOf(fen) : this.at(n);
       if (x.isCheckmate()) ev.push({ mate: x.turn() === "w" ? -1 : 1, cp: 0 });
@@ -914,14 +915,14 @@ function drawWho() {
 function refresh() { if (screen === "best") best.paint(); if (screen === "play") game.paint(); if (screen === "review" && review.alt) review.sayAlt(); }
 
 const click = (id, fn) => $(id).addEventListener("click", fn);
-$("back").innerHTML = I.back; $("gear").innerHTML = I.gear; $("undo").innerHTML = I.undo + "Undo"; $("flip").innerHTML = I.flip + "Flip";
+$("back").innerHTML = I.back; $("gear").innerHTML = I.gear + "<span>Settings</span>"; $("undo").innerHTML = I.undo + "Undo"; $("flip").innerHTML = I.flip + "Flip";
 click("back", () => {
   if (screen === "shot") { shot.n++; if (shot.ui !== "ask") return shot.draw("ask"); return show(shot.from); }
   show(screen === "review" ? "pick" : screen === "who" ? "best" : "home");
 });
 click("gear", () => show("power"));
 // on the full page, the ChessCraft name in the top bar goes home
-document.querySelector("#panel > header").addEventListener("click", (e) => { if (e.target === e.currentTarget && !$("back").hidden && e.clientX < $("back").getBoundingClientRect().left) show("home"); });
+click("mark", () => { if (screen !== "home") show("home"); });
 click("powers", async (e) => {
   const b = e.target.closest("[data-power]");
   if (!b) return;
@@ -1081,12 +1082,6 @@ addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft") review.go(review.i - 1);
   if (e.key === "ArrowRight") review.go(review.i + 1);
 });
-
-/* small pictures on the start screen */
-const pic = (cells, arrow) => cells.map(([c, p]) => `<i class="${c}">${p ? pieceSvg(p) : ""}</i>`).join("") + (arrow ? `<svg viewBox="0 0 2 2" aria-hidden="true"><path d="${arrow}"/></svg>` : "");
-$("pic-best").innerHTML = pic([["y", ""], ["d", "bp"], ["d y", "wr"], ["", ""]], "M.42 1.12V.55H.24L.5.16.76.55H.58V1.120Z");
-$("pic-check").innerHTML = pic([["", "bn"], ["d", ""], ["d r", "wq"], ["r", ""]]);
-$("pic-play").innerHTML = pic([["d", "wk"], ["", "bk"], ["", "wp"], ["d", "bp"]]);
 
 /* ------------------------------------------------------------ the panel around us on chess.com */
 // Sent through the extension itself, never with parent.postMessage: the parent is
