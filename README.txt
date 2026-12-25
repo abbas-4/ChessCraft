@@ -35,7 +35,7 @@ CHECK MY GAME
 - Games you played against the computer here are in the list too.
 - Games are checked once and remembered, so opening one again is instant.
 - Every move gets a rating (brilliant, great, best ... mistake, blunder), why, and what was better.
-- "See every move" plays the game like a video. It stops by itself at brilliant, great and best moves, and at mistakes,
+- "See every move" plays the game like a video. It stops by itself at brilliant and great moves, and at mistakes,
   misses and blunders. Press Play to go on. Pause, the arrows or touching the board stop it any time.
 - The results screen shows how close each side was to perfect. Tap a number to jump to those moves.
 - Move any piece to try something else: it says if that's better or worse than what was played. Keep going as long

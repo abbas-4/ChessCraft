@@ -604,7 +604,7 @@ function realEp([map, turn, , ep]) {
   return ep[1] === (black ? "3" : "6") && on(black ? 4 : 5) === (black ? "wp" : "bp") && !on(ep[1]) && !on(black ? 2 : 7);
 }
 
-const STOPS = ["brilliant", "great", "best", "mistake", "miss", "blunder"]; // playback waits here, so you can take a look
+const STOPS = ["brilliant", "great", "mistake", "miss", "blunder"]; // playback waits here, so you can take a look
 const PLAY_MS = 1100; // how long every other move stays up
 const review = {
   // key: the game's id, so what we find can be remembered
