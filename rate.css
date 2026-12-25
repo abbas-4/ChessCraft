@@ -59,3 +59,7 @@
 @container (max-width: 440px) { .btns #r-best svg.i { display: none; } .btns .sq1 { flex-basis: 42px; } .btns button { font-size: 15px; } .told { font-size: 14px; } .told b { font-size: 16.500px; } .head2 .rate { width: 28px; height: 29px; } .head2 b { font-size: 20px; } .kind { gap: 8px; } }
 #s-report .now { display: none; } .heads em { font-style: normal; font-weight: 800; font-size: 14px; text-align: center; color: var(--soft); }
 @container (max-width: 400px) { .head2 small { display: none; } }
+/* a mistake has the most buttons: Play is only its icon there, and the other two use two lines */
+.btns:has(#r-best):has(#r-miss:not(.go)) :is(#r-play, #r-best, #r-miss) { min-width: 0; padding: 0 6px; white-space: normal; line-height: 1.15; }
+.btns:has(#r-best):has(#r-miss:not(.go)) #r-play { flex: 0 0 62px; } .btns:has(#r-best):has(#r-miss:not(.go)) #r-play svg.i { display: block; } .btns:has(#r-best):has(#r-miss:not(.go)) :is(#r-best, #r-miss) { flex: 1 1 0; } .btns:has(#r-best):has(#r-miss:not(.go)) #r-best svg.i { display: none; }
+.btns:has(#r-best):has(#r-miss:not(.go)) #r-play span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

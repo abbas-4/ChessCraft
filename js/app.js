@@ -23,6 +23,7 @@ const I = {
   pic: icon('<path d="M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17"/><circle cx="15.500" cy="9" r="1.300"/>'), tab: icon('<path d="M3 5h18v11H3zM9 20h6M12 16v4"/>'), look: icon('<circle cx="11" cy="11" r="6"/><path d="M15.500 15.500L20 20"/>'),
   star: icon('<path d="M12 4l2.500 5.200 5.700.700-4.200 3.900 1.100 5.700-5.100-2.800-5.100 2.800 1.100-5.700L3.800 9.900l5.700-.700z"/>'),
   hint: icon('<path d="M9 18h6M10 21h4M8.5 14.5a6 6 0 1 1 7 0c-.6.5-.5 1-.5 1.500h-6c0-.5.1-1-.5-1.500z"/>'), flag: icon('<path d="M6 21V4M6 4h12l-3 4.500 3 4.500H6"/>'),
+  play: icon('<path d="M8 5l11 7-11 7z"/>'), pause: icon('<path d="M9 5v14M15 5v14"/>'),
 };
 const embed = document.documentElement.classList.contains("embed"); // running in the chess.com panel
 
@@ -603,6 +604,8 @@ function realEp([map, turn, , ep]) {
   return ep[1] === (black ? "3" : "6") && on(black ? 4 : 5) === (black ? "wp" : "bp") && !on(ep[1]) && !on(black ? 2 : 7);
 }
 
+const STOPS = ["brilliant", "great", "best", "mistake", "miss", "blunder"]; // playback waits here, so you can take a look
+const PLAY_MS = 1100; // how long every other move stays up
 const review = {
   // key: the game's id, so what we find can be remembered
   async start(pgn, color, key = null) {
@@ -679,12 +682,25 @@ const review = {
       this.judge();
     } catch { this.go(r.i); }
   },
-  // step through the game, starting at move i
-  open(i) {
+  // step through the game, starting at move i. play: keep going by itself
+  open(i, play) {
     show("review");
     board.orient(this.color === "w" ? "white" : "black");
     this.track(); this.list();
-    this.go(i);
+    this.go(i, play);
+  },
+  /* ---- the game plays like a video, and waits at the moves in STOPS */
+  playLabel() { return this.playing ? `${I.pause}<span>Pause</span>` : `${I.play}<span>Play</span>`; },
+  toggle() { this.playing ? this.pause() : this.go(this.i + 1, true); },
+  pause() {
+    clearTimeout(this.timer);
+    if (!this.playing) return;
+    this.playing = false;
+    if ($("r-play")) $("r-play").innerHTML = this.playLabel();
+  },
+  queue() {
+    clearTimeout(this.timer);
+    if (this.playing) this.timer = setTimeout(() => (asleep() ? this.pause() : this.go(this.i + 1, true)), PLAY_MS);
   },
   // who was ahead, as a picture: white fills up from the bottom. The dots are the moves worth looking at.
   graph() {
@@ -727,12 +743,14 @@ const review = {
     $("top").className = "strip head2";
     $("top").innerHTML = `<span>${text}</span>${btn}`;
   },
-  go(k) {
+  // play: carry on to the next move after this one, unless it's worth a look
+  go(k, play = false) {
     if (!this.done) return;
     if (this.alt) { hush(); this.alt = null; $("bar-was").hidden = true; this.track(); }
     const n = this.moves.length;
     this.i = k = Math.max(0, Math.min(n - 1, k));
     const m = this.moves[k], e = this.ev[k], c = this.cls[k], me = m.color === this.color, slip = rating(c).bad || c === "inaccuracy";
+    this.playing = play && k < n - 1 && !STOPS.includes(c);
     const b = e.best && m.lan !== e.best ? toMove(chessOf(m.before), e.best) : null;
     $("slide").value = k;
     $("bottom").querySelector(".now").style.left = (100 * k) / Math.max(1, n - 1) + "%";
@@ -745,11 +763,12 @@ const review = {
     const w = moveWords(m), who = me ? "You" : "They";
     const { why, better } = explain({ before: m.before, move: m, cls: c, best: b || (e.best ? m : null), e0: { ...e, cp2: e.second?.cp, mate2: e.second?.mate }, e1: this.ev[k + 1], me, last: this.moves[k - 1] || null });
     const next = this.miss.find((x) => x > k), had = document.activeElement?.closest("#foot") && document.activeElement.id;
-    $("foot").innerHTML = `<div class="stack"><div class="told" aria-live="polite"><b>${w === "Castle" ? `${who} castled` : `${who} played ${low(w)}`}</b><p>${esc(why)}</p>${better ? `<p class="fix">${esc(better)}</p>` : ""}</div><div class="btns"><button class="sq1" id="r-prev" aria-label="Back one move" ${k ? "" : "disabled"}>${I.back}</button><button class="sq1" id="r-next" aria-label="Forward one move" ${k < n - 1 ? "" : "disabled"}>${I.next}</button>${slip && b ? `<button id="r-best">${I.star}Best move</button>` : ""}<button class="go" id="r-miss">${next !== undefined ? "Next mistake" : k < n - 1 ? "Next move" : "Results"}</button></div></div>`;
+    $("foot").innerHTML = `<div class="stack"><div class="told" aria-live="${this.playing ? "off" : "polite"}"><b>${w === "Castle" ? `${who} castled` : `${who} played ${low(w)}`}</b><p>${esc(why)}</p>${better ? `<p class="fix">${esc(better)}</p>` : ""}</div><div class="btns"><button class="sq1" id="r-prev" aria-label="Back one move" ${k ? "" : "disabled"}>${I.back}</button><button class="sq1" id="r-next" aria-label="Forward one move" ${k < n - 1 ? "" : "disabled"}>${I.next}</button>${k < n - 1 ? `<button class="go" id="r-play">${this.playLabel()}</button>` : ""}${slip && b ? `<button id="r-best">${I.star}Best move</button>` : ""}${next !== undefined ? '<button id="r-miss">Next mistake</button>' : k < n - 1 ? "" : '<button class="go" id="r-miss">Results</button>'}</div></div>`;
     const on = $("moves").querySelector(`[data-ply="${k}"]`), box = $("moves");
     box.querySelector(".on")?.classList.remove("on");
     if (on) { on.classList.add("on"); if (on.offsetTop < box.scrollTop || on.offsetTop + on.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = on.offsetTop - box.clientHeight / 2; }
     if (had) $(had)?.focus();
+    this.queue();
     keep();
   },
 
@@ -789,7 +808,7 @@ const review = {
     this.judge();
   },
   fork(j) {
-    hush();
+    hush(); this.pause();
     hideTip(); altSeen = true;
     this.alt = { j, c: this.at(j), moves: [], ev: null, next: null };
     $("moves").querySelector(".on")?.classList.remove("on");
@@ -897,15 +916,15 @@ const review = {
 
   nextMiss() {
     const to = this.miss.find((x) => x > this.i);
-    if (to === undefined && this.i === this.moves.length - 1) return show("report");
-    this.go(to ?? this.i + 1);
+    if (to === undefined) return show("report");
+    this.go(to);
   },
 };
 
 /* ------------------------------------------------------------ screens */
 const TITLES = { home: "ChessCraft", best: "Best move", setup: "Play", play: "Play", pick: "Check my game", review: "Check my game", report: "Check my game", power: "Settings", who: "Best move", shot: "Use a picture" };
 function show(s) {
-  hush();
+  hush(); review.pause();
   const from = screen;
   if (from === "pick") mine.top = $("s-pick").scrollTop || document.scrollingElement.scrollTop;
   screen = s;
@@ -999,7 +1018,7 @@ click("moves", (e) => { const k = e.target.closest("[data-ply]")?.dataset.ply; i
 click("s-report", (e) => {
   const b = e.target.closest("button"), g = !b && e.target.closest(".graph");
   if (g) { const r = g.getBoundingClientRect(); return review.open(Math.round(((e.clientX - r.left) / r.width) * (review.moves.length - 1))); }
-  if (b?.id === "rep-go") review.open(0);
+  if (b?.id === "rep-go") review.open(0, true);
   if (b?.id === "rep-miss") review.open(review.miss[0]);
   if (b?.dataset.find) review.open(review.cls.findIndex((c, k) => c === b.dataset.find && review.moves[k].color === b.dataset.of));
 });
@@ -1134,10 +1153,14 @@ click("foot", (e) => {
     case "mistakes": { const g = game.c.pgn(), c = game.color; return review.start(g, c, "pc" + game.id + c); }
     case "r-prev": return review.go(review.i - 1);
     case "r-next": return review.go(review.i + 1);
+    case "r-play": return review.toggle();
     case "r-best": return review.showBest();
     case "r-miss": return review.nextMiss();
   }
 });
+// A press holds playback still, so the button under your finger isn't swapped before you let go. Touching the board pauses it.
+$("s-board").addEventListener("pointerdown", (e) => { clearTimeout(review.timer); if (e.target.closest("#board")) review.pause(); });
+for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => review.queue());
 addEventListener("keydown", (e) => {
   if (screen !== "review" || e.target.matches("textarea, input")) return;
   if (review.alt) { if (e.key === "ArrowLeft" && review.alt.moves.length) review.undoAlt(); return; }
