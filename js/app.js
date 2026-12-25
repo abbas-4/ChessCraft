@@ -23,6 +23,7 @@ const I = {
   pic: icon('<path d="M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17"/><circle cx="15.500" cy="9" r="1.300"/>'), tab: icon('<path d="M3 5h18v11H3zM9 20h6M12 16v4"/>'), look: icon('<circle cx="11" cy="11" r="6"/><path d="M15.500 15.500L20 20"/>'),
   star: icon('<path d="M12 4l2.500 5.200 5.700.700-4.200 3.900 1.100 5.700-5.100-2.800-5.100 2.800 1.100-5.700L3.800 9.900l5.700-.700z"/>'),
   hint: icon('<path d="M9 18h6M10 21h4M8.5 14.5a6 6 0 1 1 7 0c-.6.5-.5 1-.5 1.500h-6c0-.5.1-1-.5-1.500z"/>'), flag: icon('<path d="M6 21V4M6 4h12l-3 4.500 3 4.500H6"/>'),
+  first: icon('<path d="M18 5l-7 7 7 7M7 5v14"/>'), last: icon('<path d="M6 5l7 7-7 7M17 5v14"/>'),
   play: icon('<path d="M8 5l11 7-11 7z"/>'), pause: icon('<path d="M9 5v14M15 5v14"/>'),
 };
 const embed = document.documentElement.classList.contains("embed"); // running in the chess.com panel
@@ -443,10 +444,12 @@ function gameList() {
   const here = store.get("games", []).map((g) => ({ id: "pc" + g.id, pgn: g.pgn, color: g.color, result: RESULT[g.title] || "lost", them: "the computer", extra: g.level, when: g.id }));
   return [...(mine.name ? mine.games : []), ...here].sort((a, b) => b.when - a.when);
 }
+// Only a name somebody typed counts: older versions guessed it from the chess.com page.
+const typedName = () => { const me = store.get("me", null); return me?.typed ? me.name : null; };
 // tried: a name that was just typed. It's only saved once chess.com knows it.
 async function openPick(fresh = true, tried = null) {
   if (fresh) mine.trying = tried;
-  const name = mine.trying || store.get("me", null)?.name || null;
+  const name = mine.trying || typedName();
   if (name !== mine.name) Object.assign(mine, { name, label: "", games: [], more: false, state: "", form: false, show: 20 });
   if (!name || (!fresh && mine.games.length)) return drawPick();
   mine.state = "loading"; drawPick();
@@ -461,7 +464,7 @@ function took(name, r) {
   if (mine.name !== name) return;
   if (r.ok) Object.assign(mine, { label: r.name, games: r.games, more: r.more, state: "" });
   else mine.state = r.why;
-  if (r.ok && mine.trying) { mine.trying = null; store.set("me", { name: mine.name = r.name, auto: false }); }
+  if (r.ok && mine.trying) { mine.trying = null; store.set("me", { name: mine.name = r.name, typed: true }); }
   if (screen === "pick") drawPick();
 }
 async function older() {
@@ -474,7 +477,7 @@ function drawPick() {
   const { name, state } = mine, list = gameList(), bad = state === "nobody";
   const form = !name || mine.form || bad;
   if (!(form && !bad && document.activeElement === $("me-name"))) $("me").innerHTML = form
-    ? `<form id="me-form"><label for="me-name">${bad ? `Can’t find “${esc(name)}” on chess.com` : "What’s your chess.com name?"}</label><div><input id="me-name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" value="${esc(name || "")}"><button class="go">Show my games</button></div>${store.get("me", null)?.name ? ('<button type="button" class="link" id="me-cancel">Cancel</button>') : "<small>Signed in on chess.com? Open it once and I’ll find you by myself.</small>"}</form>`
+    ? `<form id="me-form"><label for="me-name">${bad ? `Can’t find “${esc(name)}” on chess.com` : "Want your games checked? What’s your chess.com username?"}</label><div><input id="me-name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" value="${esc(name || "")}"><button class="go">Show my games</button></div>${typedName() ? '<button type="button" class="link" id="me-cancel">Cancel</button>' : ""}</form>`
     : `<p><span>Games by <b>${esc(mine.label || name.replace(/^.*\/(?=[^/?#]+)|[?#].*$/g, ""))}</b></span><button id="me-not">Not you?</button></p>`;
   const note = { offline: "Can’t reach chess.com right now.", busy: "chess.com is busy. Try again in a minute." }[state];
   const found = checked();
@@ -604,8 +607,9 @@ function realEp([map, turn, , ep]) {
   return ep[1] === (black ? "3" : "6") && on(black ? 4 : 5) === (black ? "wp" : "bp") && !on(ep[1]) && !on(black ? 2 : 7);
 }
 
-const STOPS = ["brilliant", "great", "mistake", "miss", "blunder"]; // playback waits here, so you can take a look
-const PLAY_MS = 1100; // how long every other move stays up
+// Like chess.com: Play runs through the whole game, and Next takes you to your next key moment.
+const KEY = ["brilliant", "great", "mistake", "miss", "blunder"];
+const PLAY_MS = 600, LOOK_MS = 1800; // how long a move stays up while playing, and a key moment
 const review = {
   // key: the game's id, so what we find can be remembered
   async start(pgn, color, key = null) {
@@ -687,20 +691,35 @@ const review = {
     show("review");
     board.orient(this.color === "w" ? "white" : "black");
     this.track(); this.list();
-    this.go(i, play);
+    this.go(i, play ? this.moves.length - 1 : null);
   },
-  /* ---- the game plays like a video, and waits at the moves in STOPS */
-  playLabel() { return this.playing ? `${I.pause}<span>Pause</span>` : `${I.play}<span>Play</span>`; },
-  toggle() { this.playing ? this.pause() : this.go(this.i + 1, true); },
+  /* ---- the game plays like a video */
+  isKey(k) { return this.moves[k].color === this.color && KEY.includes(this.cls[k]); },
+  toggle() {
+    const end = this.moves.length - 1;
+    this.playing ? this.pause() : this.go(this.i < end ? this.i + 1 : 0, end);
+  },
+  // run quickly to your next key moment, or to the end if there isn't one. Pressed again on the way: go straight there
+  next() {
+    const end = this.moves.length - 1;
+    if (this.i === end) return show("report");
+    if (this.playing && this.hurry) return this.go(this.to);
+    const to = this.moves.findIndex((_, k) => k > this.i && this.isKey(k)), stop = to < 0 ? end : to;
+    this.go(this.i + 1, stop, Math.min(250, 2000 / (stop - this.i)));
+  },
+  paintPlay() {
+    const b = $("r-play");
+    if (b) { b.innerHTML = this.playing ? I.pause : I.play; b.setAttribute("aria-label", this.playing ? "Pause" : "Play"); }
+  },
   pause() {
     clearTimeout(this.timer);
     if (!this.playing) return;
     this.playing = false;
-    if ($("r-play")) $("r-play").innerHTML = this.playLabel();
+    this.paintPlay();
   },
   queue() {
     clearTimeout(this.timer);
-    if (this.playing) this.timer = setTimeout(() => (asleep() ? this.pause() : this.go(this.i + 1, true)), PLAY_MS);
+    if (this.playing) this.timer = setTimeout(() => (asleep() ? this.pause() : this.go(this.i + 1, this.to, this.hurry)), this.hurry || (this.isKey(this.i) ? LOOK_MS : PLAY_MS));
   },
   // who was ahead, as a picture: white fills up from the bottom. The dots are the moves worth looking at.
   graph() {
@@ -735,7 +754,7 @@ const review = {
     $("s-report").innerHTML = `<div class="sum"><h2>${title}</h2>${this.opening ? `<p class="open">${badge("book")}<span>${esc(this.opening)}</span></p>` : ""}
       <div class="acc">${face(me, "You")}${face(them, g ? esc(g.them) : "Them")}</div><p class="why">How close each side was to perfect</p>${this.graph()}</div>
       <div class="kinds"><div class="kind heads"><em>You</em><i></i><span></span><em>Them</em></div>${rows.map(({ id, name, say }) => `<div class="kind r-${id}">${cell(id, me, "You")}${badge(id)}<span><b>${name}</b><small>${say}</small></span>${cell(id, them, "Them")}</div>`).join("")}</div>
-      <div class="btns">${this.miss.length ? `<button id="rep-miss">${this.miss.length === 1 ? "My mistake" : `My ${this.miss.length} mistakes`}</button>` : ""}<button class="go" id="rep-go">See every move</button></div>`;
+      <div class="btns">${this.miss.length ? `<button id="rep-miss">${this.miss.length === 1 ? "My mistake" : `My ${this.miss.length} mistakes`}</button>` : ""}<button class="go" id="rep-go">Start review</button></div>`;
   },
   // who is ahead, from your side: "They can checkmate in 4"
   words(e, turn) { return e.mate ? `${(e.mate > 0) === (this.color === "w") ? "You" : "They"} can checkmate in ${Math.abs(e.mate)}` : scoreWords(e.cp, e.mate, turn); },
@@ -743,14 +762,14 @@ const review = {
     $("top").className = "strip head2";
     $("top").innerHTML = `<span>${text}</span>${btn}`;
   },
-  // play: carry on to the next move after this one, unless it's worth a look
-  go(k, play = false) {
+  // to: keep playing until this move. hurry: how long each move stays up on the way
+  go(k, to = null, hurry = 0) {
     if (!this.done) return;
     if (this.alt) { hush(); this.alt = null; $("bar-was").hidden = true; this.track(); }
     const n = this.moves.length;
     this.i = k = Math.max(0, Math.min(n - 1, k));
     const m = this.moves[k], e = this.ev[k], c = this.cls[k], me = m.color === this.color, slip = rating(c).bad || c === "inaccuracy";
-    this.playing = play && k < n - 1 && !STOPS.includes(c);
+    Object.assign(this, { to, hurry, playing: to !== null && k < to });
     const b = e.best && m.lan !== e.best ? toMove(chessOf(m.before), e.best) : null;
     $("slide").value = k;
     $("bottom").querySelector(".now").style.left = (100 * k) / Math.max(1, n - 1) + "%";
@@ -762,11 +781,12 @@ const review = {
     setBar(this.ev[k + 1].cp, this.ev[k + 1].mate);
     const w = moveWords(m), who = me ? "You" : "They";
     const { why, better } = explain({ before: m.before, move: m, cls: c, best: b || (e.best ? m : null), e0: { ...e, cp2: e.second?.cp, mate2: e.second?.mate }, e1: this.ev[k + 1], me, last: this.moves[k - 1] || null });
-    const next = this.miss.find((x) => x > k), had = document.activeElement?.closest("#foot") && document.activeElement.id;
-    $("foot").innerHTML = `<div class="stack"><div class="told" aria-live="${this.playing ? "off" : "polite"}"><b>${w === "Castle" ? `${who} castled` : `${who} played ${low(w)}`}</b><p>${esc(why)}</p>${better ? `<p class="fix">${esc(better)}</p>` : ""}</div><div class="btns"><button class="sq1" id="r-prev" aria-label="Back one move" ${k ? "" : "disabled"}>${I.back}</button><button class="sq1" id="r-next" aria-label="Forward one move" ${k < n - 1 ? "" : "disabled"}>${I.next}</button>${k < n - 1 ? `<button class="go" id="r-play">${this.playLabel()}</button>` : ""}${slip && b ? `<button id="r-best">${I.star}Best move</button>` : ""}${next !== undefined ? '<button id="r-miss">Next mistake</button>' : k < n - 1 ? "" : '<button class="go" id="r-miss">Results</button>'}</div></div>`;
+    const had = document.activeElement?.closest("#foot") && document.activeElement.id;
+    $("foot").innerHTML = `<div class="stack"><div class="told" aria-live="${this.playing ? "off" : "polite"}"><b>${w === "Castle" ? `${who} castled` : `${who} played ${low(w)}`}</b><p>${esc(why)}</p>${slip && b ? `<button class="fix" id="r-best">${I.star}<span>${esc(better || "There was a better move.")} <u>Show me</u></span></button>` : better ? `<p class="fix">${esc(better)}</p>` : ""}</div><div class="btns step"><button id="r-first" aria-label="Go to the start" ${k ? "" : "disabled"}>${I.first}</button><button id="r-prev" aria-label="Back one move" ${k ? "" : "disabled"}>${I.back}</button><button id="r-play"></button><button id="r-next" aria-label="Forward one move" ${k < n - 1 ? "" : "disabled"}>${I.next}</button><button id="r-last" aria-label="Go to the end" ${k < n - 1 ? "" : "disabled"}>${I.last}</button><button class="go" id="r-key">${k < n - 1 ? "Next" : "Results"}</button></div></div>`;
     const on = $("moves").querySelector(`[data-ply="${k}"]`), box = $("moves");
     box.querySelector(".on")?.classList.remove("on");
     if (on) { on.classList.add("on"); if (on.offsetTop < box.scrollTop || on.offsetTop + on.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = on.offsetTop - box.clientHeight / 2; }
+    this.paintPlay();
     if (had) $(had)?.focus();
     this.queue();
     keep();
@@ -913,12 +933,6 @@ const review = {
     this.sayAlt();
   },
   reply() { const n = this.alt.next; if (n) this.tryMove(n.from, n.to, n.promotion); },
-
-  nextMiss() {
-    const to = this.miss.find((x) => x > this.i);
-    if (to === undefined) return show("report");
-    this.go(to);
-  },
 };
 
 /* ------------------------------------------------------------ screens */
@@ -1058,11 +1072,11 @@ $("me").addEventListener("submit", (e) => {
   mine.form = false; mine.name = null;
   openPick(true, name);
 });
-chrome.storage.onChanged?.addListener((c, area) => { // the chess.com page worked out who you are
+chrome.storage.onChanged?.addListener((c, area) => { // the panel or the full page changed something
   if (area !== "local") return;
   for (const k of ["sfl.me", "sfl.checked", "sfl.games"]) if (c[k]) saved[k] = c[k].newValue; // the panel and the full page share these
   const typing = document.activeElement === $("me-name") && $("me-name").value;
-  if (c["sfl.me"] && screen === "pick" && saved["sfl.me"]?.name !== mine.name && !mine.form && !mine.trying && !typing) { document.activeElement?.blur(); openPick(); }
+  if (c["sfl.me"] && screen === "pick" && typedName() !== mine.name && !mine.form && !mine.trying && !typing) { document.activeElement?.blur(); openPick(); }
 });
 click("other", () => { shot.from = "pick"; show("shot"); });
 
@@ -1155,7 +1169,9 @@ click("foot", (e) => {
     case "r-next": return review.go(review.i + 1);
     case "r-play": return review.toggle();
     case "r-best": return review.showBest();
-    case "r-miss": return review.nextMiss();
+    case "r-key": return review.next();
+    case "r-first": return review.go(0);
+    case "r-last": return review.go(review.moves.length - 1);
   }
 });
 // A press holds playback still, so the button under your finger isn't swapped before you let go. Touching the board pauses it.

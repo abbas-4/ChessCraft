@@ -3,7 +3,7 @@
 A Chrome extension that adds a simple chess helper to the corner of chess.com. It runs Stockfish 19 on your own computer. The only thing it sends out is your chess.com name, to chess.com, to list your games.
 
 - **Find the best move:** set up any position and see the three best moves, or what a beginner or a grandmaster would play.
-- **Check my game:** your chess.com games are listed by themselves. Every move gets a rating, from brilliant to blunder, with why it was good or bad and what was better. See how accurate each side was, and try other moves.
+- **Check my game:** type your chess.com username to list your games. Every move gets a rating, from brilliant to blunder, with why it was good or bad and what was better. See how accurate each side was, and try other moves.
 - **Use a picture:** paste a screenshot of a board from a video or book and get the best move.
 - **Play the computer:** five levels, from Easy to Unbeatable.
 

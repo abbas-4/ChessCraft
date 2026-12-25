@@ -17,7 +17,7 @@ THE PANEL ON CHESS.COM
 - Drag the top bar to move it, drag any edge or corner to resize it. Double-click the bar to reset it.
 - "-" shrinks it to a small moon pawn button. The arrow button on the start screen opens it full size in a tab.
 - Your board and your game are kept when you move between chess.com pages.
-- It reads your chess.com name from the page, so it can list your games. It never reads the board. During a game against another person it turns itself off,
+- It never reads the board. During a game against another person it turns itself off,
   and comes back when the game is over. The full page pauses too. Bot games don't turn it off.
 
 FIND THE BEST MOVE
@@ -31,12 +31,13 @@ FIND THE BEST MOVE
 - The bar on the left shows who is ahead.
 
 CHECK MY GAME
-- Your latest chess.com games are listed by themselves if you're signed in. If not, type your chess.com name.
+- Type your chess.com username and your latest games are listed. It's remembered until you press "Not you?".
 - Games you played against the computer here are in the list too.
 - Games are checked once and remembered, so opening one again is instant.
 - Every move gets a rating (brilliant, great, best ... mistake, blunder), why, and what was better.
-- "See every move" plays the game like a video. It stops by itself at brilliant and great moves, and at mistakes,
-  misses and blunders. Press Play to go on. Pause, the arrows or touching the board stop it any time.
+- "Start review" plays the whole game like a video, slowing down at your key moments: brilliant and great moves,
+  mistakes, misses and blunders. Pause, the arrows or touching the board stop it any time.
+- "Next" goes to your next key moment and waits there. The outer arrows go to the start and the end of the game.
 - The results screen shows how close each side was to perfect. Tap a number to jump to those moves.
 - Move any piece to try something else: it says if that's better or worse than what was played. Keep going as long
   as you like, for both sides, then "Back to game". The amber line on the side bar marks the real game.

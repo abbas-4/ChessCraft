@@ -56,10 +56,9 @@
   html:not(.embed) #s-report .why { font-size: 16px; margin: 16px 0 18px; } html:not(.embed) #s-report .graph { height: 150px; } html:not(.embed) .kinds { margin: 0; grid-area: 1 / 2 / 3 / 3; gap: 8px; } html:not(.embed) .kind { grid-template-columns: 64px 38px 1fr 64px; gap: 14px; } html:not(.embed) .kind .rate { width: 38px; height: 39px; } html:not(.embed) .kind b { font-size: 20px; } html:not(.embed) .kind small { font-size: 15px; } html:not(.embed) .kind button { height: 48px; font-size: 22px; }
   html:not(.embed) #s-report .btns { position: static; margin: 0; padding: 0 0 5px; background: none; }
 }
-@container (max-width: 440px) { .btns #r-best svg.i { display: none; } .btns .sq1 { flex-basis: 42px; } .btns button { font-size: 15px; } .told { font-size: 14px; } .told b { font-size: 16.500px; } .head2 .rate { width: 28px; height: 29px; } .head2 b { font-size: 20px; } .kind { gap: 8px; } }
+@container (max-width: 440px) { .btns button { font-size: 15px; } .told { font-size: 14px; } .told b { font-size: 16.500px; } .head2 .rate { width: 28px; height: 29px; } .head2 b { font-size: 20px; } .kind { gap: 8px; } }
 #s-report .now { display: none; } .heads em { font-style: normal; font-weight: 800; font-size: 14px; text-align: center; color: var(--soft); }
 @container (max-width: 400px) { .head2 small { display: none; } }
-/* a mistake has the most buttons: Play is only its icon there, and the other two use two lines */
-.btns:has(#r-best):has(#r-miss:not(.go)) :is(#r-play, #r-best, #r-miss) { min-width: 0; padding: 0 6px; white-space: normal; line-height: 1.15; }
-.btns:has(#r-best):has(#r-miss:not(.go)) #r-play { flex: 0 0 62px; } .btns:has(#r-best):has(#r-miss:not(.go)) #r-play svg.i { display: block; } .btns:has(#r-best):has(#r-miss:not(.go)) :is(#r-best, #r-miss) { flex: 1 1 0; } .btns:has(#r-best):has(#r-miss:not(.go)) #r-best svg.i { display: none; }
-.btns:has(#r-best):has(#r-miss:not(.go)) #r-play span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* start, back, play, forward, end and Next, in one row */
+#foot .btns.step button { flex: 1 1 0; min-width: 0; padding: 0; } #foot .btns.step .go { flex-grow: 1.9; } .btns.step svg.i { display: block; }
+.told button.fix { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 32px; margin-top: 3px; padding: 0; background: none; font: inherit; text-align: left; } .told .fix svg.i { flex: none; width: 18px; height: 18px; } .told .fix u { white-space: nowrap; }

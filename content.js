@@ -114,29 +114,6 @@
   // Same pages as above, for noticing that a game ended rather than was left.
   const onGamePage = () => /^(\/[a-z]{2}(-[A-Z]{2})?)?\/(game|live|play)(\/(?!computer|coach)|$)/.test(location.pathname);
 
-  // ---- who is signed in
-  function myName() {
-    if (document.documentElement.classList.contains("user-logged-out")) return "";
-    // The sidebar's own profile link is on every page. The avatar is only known
-    // to be yours on the home page; elsewhere it could be somebody else's.
-    const a = document.querySelector('a[data-user-activity-key="profile"][href*="/member/"]')
-      || (/^(\/[a-z]{2}(-[A-Z]{2})?)?\/home\/?$/.test(location.pathname) && document.querySelector('a.profile-avatar[href*="/member/"]'));
-    return a ? /\/member\/([\w-]+)\/?(?:[?#]|$)/.exec(a.getAttribute("href"))?.[1] || "" : "";
-  }
-  let seen = "";
-  async function noteName() {
-    const name = myName();
-    if (!name || name === seen) return;
-    seen = name; // look in storage once per name, not on every tick
-    try {
-      const me = (await chrome.storage.local.get("sfl.me"))["sfl.me"];
-      if (me?.auto === false || me?.name?.toLowerCase() === name.toLowerCase()) return;
-      await chrome.storage.local.set({ "sfl.me": { name, auto: true } });
-    } catch { /* the extension was just updated or removed */ }
-  }
-  // Forgetting the typed-in name goes back to the signed-in one.
-  chrome.storage.onChanged.addListener((ch, area) => { if (area === "local" && ch["sfl.me"] && !ch["sfl.me"].newValue) seen = ""; });
-
   // ---- layout
   function place() {
     const vw = document.documentElement.clientWidth || innerWidth, vh = innerHeight;
@@ -265,7 +242,6 @@
       paused = now;
       render();
     }
-    noteName();
   }, 500);
 
   const loaded = chrome.storage.local.get("panel").then(({ panel }) => {
