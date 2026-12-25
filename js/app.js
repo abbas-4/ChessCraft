@@ -6,6 +6,9 @@ import { POWERS, DEFAULT_POWER, powerFacts } from "./power.js";
 import { movesFor, needsLines } from "./human.js";
 import { listGames, savedGames, ago } from "./account.js";
 import { readBoard } from "./vision.js";
+import { RATINGS, rating, badge, rateGame, lossAt } from "./rate.js";
+import { findOpening } from "./book.js";
+import { explain } from "./why.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); // names from the web are only ever text
@@ -18,6 +21,7 @@ const I = {
   gear: icon('<path d="M3.500 7h9M17.500 7h3M3.500 17h3M11.500 17h9"/><circle cx="15" cy="7" r="2.500"/><circle cx="9" cy="17" r="2.500"/>'),
   hand: icon('<path d="M8 12V5.500a1.500 1.500 0 0 1 3 0V11V4a1.500 1.500 0 0 1 3 0v7V5.500a1.500 1.500 0 0 1 3 0V14c0 4-2.500 7-6.500 7-3 0-4.500-1.500-6-4l-2-3.500c-.8-1.500 1-2.500 2-1.300L8 14"/>'),
   pic: icon('<path d="M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17"/><circle cx="15.500" cy="9" r="1.300"/>'), tab: icon('<path d="M3 5h18v11H3zM9 20h6M12 16v4"/>'), look: icon('<circle cx="11" cy="11" r="6"/><path d="M15.500 15.500L20 20"/>'),
+  star: icon('<path d="M12 4l2.500 5.200 5.700.700-4.200 3.900 1.100 5.700-5.100-2.800-5.100 2.800 1.100-5.700L3.800 9.900l5.700-.700z"/>'),
   hint: icon('<path d="M9 18h6M10 21h4M8.5 14.5a6 6 0 1 1 7 0c-.6.5-.5 1-.5 1.500h-6c0-.5.1-1-.5-1.500z"/>'), flag: icon('<path d="M6 21V4M6 4h12l-3 4.500 3 4.500H6"/>'),
 };
 const embed = document.documentElement.classList.contains("embed"); // running in the chess.com panel
@@ -429,6 +433,7 @@ const game = {
 // Your chess.com games, plus the last few you played against the computer here.
 let was = "w";
 const mine = { name: null, games: [], more: false, state: "", form: false, show: 20 }; // state: "" | loading | nobody | offline | busy
+const FOUND = 2; // goes up when games need checking again, because we look for more than we used to
 const checked = () => store.get("checked", {}); // game id -> what we found, so a game is only checked once
 const SAID = { won: "Beat", lost: "Lost to", drew: "Drew with" };
 const RESULT = { "You won!": "won", "It’s a draw": "drew" };
@@ -474,8 +479,8 @@ function drawPick() {
   const found = checked();
   $("games").innerHTML = (note ? `<p class="note">${note}${mine.games.length ? " These are from last time." : ""}</p>` : "")
     + list.slice(0, mine.show).map((g) => {
-      const m = found[g.id + g.color]?.miss.length;
-      return `<button class="card ${g.result}" data-game="${esc(g.id)}"><span class="k ${g.color === "w" ? "w" : "bk"}${g.result === "lost" ? " fell" : ""}">${pieceSvg(g.color + "k")}</span><span><b>${SAID[g.result]} ${esc(g.them)}</b><small>${ago(g.when)}${g.extra ? `, ${g.extra}` : g.moves ? `, ${g.moves} moves` : ""}${m === undefined ? "" : ` <em>${m ? `${m} mistake${m > 1 ? "s" : ""}` : "No mistakes"}</em>`}</small></span>${I.next}</button>`;
+      const f = found[g.id + g.color], m = f?.miss.length, a = f?.acc?.[g.color], wow = f?.cls?.some((c, i) => c === "brilliant" && (i % 2 ? "b" : "w") === g.color);
+      return `<button class="card ${g.result}" data-game="${esc(g.id)}"><span class="k ${g.color === "w" ? "w" : "bk"}${g.result === "lost" ? " fell" : ""}">${pieceSvg(g.color + "k")}</span><span><b>${SAID[g.result]} ${esc(g.them)}</b><small>${ago(g.when)}${g.extra ? `, ${g.extra}` : g.moves ? `, ${g.moves} moves` : ""}${m === undefined ? "" : ` <em>${a == null ? "" : `${a}%, `}${m ? `${m} mistake${m > 1 ? "s" : ""}` : "no mistakes"}</em>`}${wow ? badge("brilliant") : ""}</small></span>${I.next}</button>`;
     }).join("")
     + (state === "loading" && !mine.games.length ? '<div class="card wait"></div>'.repeat(3) : "")
     + (!state && name && !form && !mine.games.length ? '<p class="note">No games yet. Play one on chess.com, then come back.</p>' : "")
@@ -602,63 +607,71 @@ const review = {
   // key: the game's id, so what we find can be remembered
   async start(pgn, color, key = null) {
     const known = key && checked()[key];
-    if (known) return this.restore({ pgn, color, key, ...known, i: known.miss[0] ?? readGame(pgn).history().length - 1, alt: null });
+    if (known?.v === FOUND) return this.restore({ pgn, color, key, ...known, i: 0, alt: null });
     this.pgn = pgn; this.key = key;
-    this.moves = readGame(pgn).history({ verbose: true });
-    this.color = color; this.done = false; this.miss = []; this.i = 0; this.alt = null;
+    const moves = (this.moves = readGame(pgn).history({ verbose: true }));
+    this.color = color; this.done = false; this.miss = []; this.cls = []; this.i = 0; this.alt = null;
     const id = (this.id = (this.id || 0) + 1);
     show("review");
     board.orient(color === "w" ? "white" : "black");
     setBar(0, null);
-    $("top").className = "strip head2"; $("top").textContent = "Looking for your mistakes…";
+    $("top").className = "strip head2"; $("top").textContent = "Checking every move…";
     $("bottom").className = "strip"; $("bottom").innerHTML = "";
-    $("bar-was").hidden = true;
-    board.set(mapFromFen(this.moves[0].before));
-    const ev = (this.ev = []), n = this.moves.length;
+    $("bar-was").hidden = true; $("moves").hidden = true;
+    board.set(mapFromFen(moves[0].before));
+    const ev = (this.ev = []), n = moves.length, opening = findOpening(moves);
     $("foot").innerHTML = `<div class="stack"><div class="prog"><i id="pr"></i></div><div class="helper"><img src="crew/detective.webp" alt=""></div></div>`;
+    const bar = (x) => { $("pr").style.width = 100 * x + "%"; };
+    const here = () => id === this.id && screen === "review";
+    // the two best moves in the position before move k: the second one tells us if there was only one good move
+    const look = async (k, how) => {
+      const x = k < n ? chessOf(moves[k].before) : this.at(n);
+      if (x.isCheckmate()) return { mate: x.turn() === "w" ? -1 : 1, cp: 0 };
+      if (x.isGameOver()) return { cp: 0, mate: null };
+      const r = await ask(x.fen(), { multipv: 2, ...how });
+      if (!r || !here()) return null;
+      const [a, b] = r.lines, pv = a?.pv.slice(0, 10) || [];
+      return { cp: a?.cp ?? 0, mate: a?.mate ?? null, best: pv[0] || r.bestmove, pv, ...(b && { second: { cp: b.cp ?? 0, mate: b.mate ?? null } }) };
+    };
     for (let k = 0; k <= n; k++) {
-      const fen = k < n ? this.moves[k].before : this.moves[n - 1].after, x = k < n ? chessOf(fen) : this.at(n);
-      if (x.isCheckmate()) ev.push({ mate: x.turn() === "w" ? -1 : 1, cp: 0 });
-      else if (x.isGameOver()) ev.push({ cp: 0, mate: null });
-      else {
-        const r = await ask(fen, { depth: 13, movetime: 450 });
-        if (!r || id !== this.id || screen !== "review") return;
-        ev.push({ cp: r.lines[0]?.cp ?? 0, mate: r.lines[0]?.mate ?? null, best: r.bestmove });
-      }
-      $("pr").style.width = (100 * (k + 1)) / (n + 1) + "%";
-      if (k) { const m = this.moves[k - 1]; board.set(mapFromFen(m.after), { last: [m.from, m.to] }); setBar(ev[k].cp, ev[k].mate); }
+      const e = await look(k, { depth: 13, movetime: 400 });
+      if (!e) return;
+      ev.push(e);
+      bar((0.75 * (k + 1)) / (n + 1));
+      if (k) { const m = moves[k - 1]; board.set(mapFromFen(m.after), { last: [m.from, m.to] }); setBar(e.cp, e.mate); }
     }
-    // look harder at each possible mistake before calling it one
+    // look harder at everything we're about to call bad or brilliant before saying so
     $("top").textContent = "Double-checking…";
-    const loss = (k) => winFor(color, ev[k]) - winFor(color, ev[k + 1]);
-    for (let k = 0; k < n; k++) {
-      const m = this.moves[k];
-      if (m.color !== color || m.lan === ev[k].best || loss(k) < 6) continue;
-      for (const j of [k, k + 1]) {
-        const x = this.at(j);
-        if (x.isGameOver()) continue;
-        const r = await ask(x.fen(), { depth: 18, movetime: 1200 });
-        if (!r?.lines[0] || id !== this.id || screen !== "review") return;
-        ev[j] = { cp: r.lines[0].cp ?? 0, mate: r.lines[0].mate ?? null, best: r.bestmove };
-      }
-      if (m.lan !== ev[k].best && loss(k) >= 10) this.miss.push(k);
+    const { count, name } = await opening;
+    if (!here()) return;
+    const first = rateGame(moves, ev, count), again = new Set();
+    first.cls.forEach((c, k) => {
+      if (["brilliant", "great"].includes(c) || (lossAt(moves, ev, k) >= (moves[k].color === color ? 5 : 8) && c !== "book")) again.add(k).add(k + 1);
+    });
+    let done = 0;
+    for (const k of again) {
+      const e = await look(k, { depth: 18, movetime: k < n && moves[k].color === color ? 1000 : 700 });
+      if (!e) return;
+      ev[k] = e;
+      bar(0.75 + (0.25 * ++done) / again.size);
     }
-    if (this.key) {
-      const all = { ...checked(), [this.key]: { ev, miss: this.miss } }, ids = Object.keys(all);
+    Object.assign(this, rateGame(moves, ev, count), { opening: name });
+    this.cls.forEach((c, k) => { if (moves[k].color === color && rating(c).bad) this.miss.push(k); });
+    if (key) {
+      const all = { ...checked(), [key]: this.found() }, ids = Object.keys(all);
       ids.slice(0, -30).forEach((k) => delete all[k]);
       store.set("checked", all);
     }
-    this.ready();
-    this.go(this.miss[0] ?? n - 1);
+    this.done = true;
+    show("report");
   },
+  found() { return { v: FOUND, ev: this.ev, miss: this.miss, cls: this.cls, acc: this.acc, opening: this.opening }; },
   restore(r) {
     this.id = (this.id || 0) + 1; this.deep = {};
-    Object.assign(this, r, { moves: readGame(r.pgn).history({ verbose: true }), done: true });
-    show("review");
-    board.orient(r.color === "w" ? "white" : "black");
     const alt = r.alt;
-    this.alt = null;
-    this.ready(); this.go(r.i);
+    Object.assign(this, r, { moves: readGame(r.pgn).history({ verbose: true }), done: true, alt: null });
+    if (r.i === undefined || !r.stepping) { this.i = r.i || 0; return show("report"); }
+    this.open(r.i);
     if (alt) try { // carry on with the moves you were trying
       this.fork(alt.j);
       for (const lan of alt.moves) this.alt.moves.push(this.alt.c.move({ from: lan.slice(0, 2), to: lan.slice(2, 4), promotion: lan[4] }));
@@ -666,12 +679,47 @@ const review = {
       this.judge();
     } catch { this.go(r.i); }
   },
-  ready() { this.done = true; this.track(); },
+  // step through the game, starting at move i
+  open(i) {
+    show("review");
+    board.orient(this.color === "w" ? "white" : "black");
+    this.track(); this.list();
+    this.go(i);
+  },
+  // who was ahead, as a picture: white fills up from the bottom. The dots are the moves worth looking at.
+  graph() {
+    const n = this.moves.length, W = 1000, x = (k) => (W * k) / Math.max(1, n - 1);
+    const y = (k) => { const w = winPercent(this.ev[k + 1].cp ?? 0, this.ev[k + 1].mate); return 100 - Math.max(3, Math.min(97, w)); };
+    const pts = this.moves.map((_, k) => `${x(k).toFixed(1)} ${y(k).toFixed(1)}`).join("L");
+    const dots = this.cls.map((c, k) => (["brilliant", "great", "mistake", "miss", "blunder"].includes(c) ? `<i class="r-${c}" style="left:${x(k) / 10}%;top:${Math.max(9, Math.min(91, y(k)))}%"></i>` : "")).join("");
+    return `<div class="graph"><svg viewBox="0 0 ${W} 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100L${pts}L${W} 100Z"/><line x1="0" x2="${W}" y1="50" y2="50"/></svg>${dots}<b class="now"></b></div>`;
+  },
   track() {
     const n = this.moves.length;
     $("bottom").className = "strip track";
-    const at = (k) => `calc(22px + 8px + (100% - 60px) * ${k / Math.max(1, n - 1)})`;
-    $("bottom").innerHTML = `<input type="range" id="slide" min="0" max="${n - 1}" value="${this.i}" aria-label="Move">${this.miss.map((k) => `<i style="left:${at(k)}"></i>`).join("")}`;
+    $("bottom").innerHTML = `${this.graph()}<input type="range" id="slide" min="0" max="${n - 1}" value="${this.i}" aria-label="Move">`;
+  },
+  // every move with its rating (big screens only)
+  list() {
+    const one = (m, k) => (m ? `<button data-ply="${k}">${badge(this.cls[k])}<span>${m.san}</span></button>` : "<i></i>");
+    let rows = "";
+    for (let k = this.moves[0].color === "b" ? -1 : 0; k < this.moves.length; k += 2) rows += `<b>${this.num(Math.max(0, k))}</b>${one(this.moves[k], k)}${one(this.moves[k + 1], k + 1)}`;
+    $("moves").innerHTML = rows; $("moves").hidden = false;
+  },
+
+  /* ---- how the game went: a score for each side and how many of each kind of move */
+  report() {
+    const me = this.color, them = me === "w" ? "b" : "w", n = (id, c) => this.cls.filter((x, k) => x === id && this.moves[k].color === c).length;
+    const acc = this.acc[me], g = gameList().find((x) => x.id + x.color === this.key);
+    const title = acc === null ? "Your game" : acc >= 90 ? "Amazing game!" : acc >= 80 ? "Great game!" : acc >= 75 ? "Good game" : acc >= 55 ? "Some good, some bad" : "A rough one";
+    const face = (c, name) => `<div><span class="k ${c === "w" ? "w" : "bk"}">${pieceSvg(c + "k")}</span><small>${name}</small><b>${this.acc[c] ?? "–"}${this.acc[c] === null ? "" : "<i>%</i>"}</b></div>`;
+    const cell = (id, c, who) => { const x = n(id, c); return `<button data-find="${id}" data-of="${c}" ${x ? "" : "disabled"} aria-label="${who}: ${x} ${rating(id).name}">${x}</button>`; };
+    const main = ["excellent", "good", "book", "inaccuracy"]; // the ones that can be left out when nobody played any
+    const rows = RATINGS.filter(({ id }) => id !== "forced" && (!main.includes(id) || n(id, me) + n(id, them)));
+    $("s-report").innerHTML = `<div class="sum"><h2>${title}</h2>${this.opening ? `<p class="open">${badge("book")}<span>${esc(this.opening)}</span></p>` : ""}
+      <div class="acc">${face(me, "You")}${face(them, g ? esc(g.them) : "Them")}</div><p class="why">How close each side was to perfect</p>${this.graph()}</div>
+      <div class="kinds"><div class="kind heads"><em>You</em><i></i><span></span><em>Them</em></div>${rows.map(({ id, name, say }) => `<div class="kind r-${id}">${cell(id, me, "You")}${badge(id)}<span><b>${name}</b><small>${say}</small></span>${cell(id, them, "Them")}</div>`).join("")}</div>
+      <div class="btns">${this.miss.length ? `<button id="rep-miss">${this.miss.length === 1 ? "My mistake" : `My ${this.miss.length} mistakes`}</button>` : ""}<button class="go" id="rep-go">See every move</button></div>`;
   },
   // who is ahead, from your side: "They can checkmate in 4"
   words(e, turn) { return e.mate ? `${(e.mate > 0) === (this.color === "w") ? "You" : "They"} can checkmate in ${Math.abs(e.mate)}` : scoreWords(e.cp, e.mate, turn); },
@@ -684,40 +732,35 @@ const review = {
     if (this.alt) { hush(); this.alt = null; $("bar-was").hidden = true; this.track(); }
     const n = this.moves.length;
     this.i = k = Math.max(0, Math.min(n - 1, k));
-    const m = this.moves[k], e = this.ev[k], which = this.miss.indexOf(k), bad = which >= 0;
+    const m = this.moves[k], e = this.ev[k], c = this.cls[k], me = m.color === this.color, slip = rating(c).bad || c === "inaccuracy";
+    const b = e.best && m.lan !== e.best ? toMove(chessOf(m.before), e.best) : null;
     $("slide").value = k;
-    this.head(bad ? `Mistake ${which + 1} of ${this.miss.length}` : this.miss.length || k < n - 1 ? `Move ${this.num(k)}` : "No mistakes!");
-    const who = m.color === this.color ? "You" : "They", w = moveWords(m);
-    const said = w === "Castle" ? `${who} castled.` : `${who} played ${low(w)}.`;
-    let line = "";
-    if (bad) {
-      const b = toMove(chessOf(m.before), e.best);
-      board.set(mapFromFen(m.before), { marks: { [m.from]: "bad", [m.to]: "bad" }, arrows: [{ sq: [b.from, b.to], kind: "best" }] });
-      setBar(e.cp, e.mate);
-      const mate1 = b.san.endsWith("#");
-      line = `<b>${moveWords(b)} ${mate1 ? "was checkmate" : "was better"}</b>`;
-    } else {
-      board.set(mapFromFen(m.after), { last: [m.from, m.to], check: checkSq(chessOf(m.after)), slide: [m.from, m.to] });
-      setBar(this.ev[k + 1].cp, this.ev[k + 1].mate);
-      line = `<b>${m.san.endsWith("#") ? "Checkmate" : this.words(this.ev[k + 1], m.color)}</b>`;
-    }
+    $("bottom").querySelector(".now").style.left = (100 * k) / Math.max(1, n - 1) + "%";
+    this.head(`${badge(c)}<b class="r-${c}">${rating(c).name}</b><small>Move ${this.num(k)}</small>`);
+    board.set(mapFromFen(m.after), {
+      last: [m.from, m.to], marks: { [m.from]: "r-" + c, [m.to]: "r-" + c }, badge: { sq: m.to, html: badge(c), cls: c },
+      arrows: slip && b ? [{ sq: [b.from, b.to], kind: "best" }] : [], check: checkSq(chessOf(m.after)), slide: [m.from, m.to],
+    });
+    setBar(this.ev[k + 1].cp, this.ev[k + 1].mate);
+    const w = moveWords(m), who = me ? "You" : "They";
+    const { why, better } = explain({ before: m.before, move: m, cls: c, best: b || (e.best ? m : null), e0: { ...e, cp2: e.second?.cp, mate2: e.second?.mate }, e1: this.ev[k + 1], me, last: this.moves[k - 1] || null });
     const next = this.miss.find((x) => x > k), had = document.activeElement?.closest("#foot") && document.activeElement.id;
-    const label = next !== undefined ? "Next mistake" : "Done";
-    $("foot").innerHTML = `<div class="stack"><div class="two" aria-live="polite"><span>${said}</span>${line}</div><div class="btns"><button class="sq1" id="r-prev" aria-label="Back one move" ${k ? "" : "disabled"}>${I.back}</button><button class="sq1" id="r-next" aria-label="Forward one move" ${k < n - 1 ? "" : "disabled"}>${I.next}</button><button class="go" id="r-miss">${label}</button></div></div>`;
+    $("foot").innerHTML = `<div class="stack"><div class="told" aria-live="polite"><b>${w === "Castle" ? `${who} castled` : `${who} played ${low(w)}`}</b><p>${esc(why)}</p>${better ? `<p class="fix">${esc(better)}</p>` : ""}</div><div class="btns"><button class="sq1" id="r-prev" aria-label="Back one move" ${k ? "" : "disabled"}>${I.back}</button><button class="sq1" id="r-next" aria-label="Forward one move" ${k < n - 1 ? "" : "disabled"}>${I.next}</button>${slip && b ? `<button id="r-best">${I.star}Best move</button>` : ""}<button class="go" id="r-miss">${next !== undefined ? "Next mistake" : k < n - 1 ? "Next move" : "Results"}</button></div></div>`;
+    const on = $("moves").querySelector(`[data-ply="${k}"]`), box = $("moves");
+    box.querySelector(".on")?.classList.remove("on");
+    if (on) { on.classList.add("on"); if (on.offsetTop < box.scrollTop || on.offsetTop + on.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = on.offsetTop - box.clientHeight / 2; }
     if (had) $(had)?.focus();
-    tip(altSeen ? "" : "Move a piece to try it");
     keep();
   },
 
   /* ---- what if? Play a different move from any point in the game.
      alt = { j: the game move being replaced, c: the board, moves: what you tried, ev: how it looks now } */
-  // On a normal step the board shows the position after the move, so a piece of the
+  // The board shows the position after the move, so a piece of the
   // side that just moved goes back to where it was and gets a different move instead.
   targets(sq) {
     if (!this.done) return [];
     if (this.alt) return targets(this.alt.c, sq);
     const m = this.moves[this.i];
-    if (this.miss.includes(this.i)) return targets(chessOf(m.before), sq);
     return board.map[sq]?.[0] === m.color ? targets(chessOf(m.before), this.home(sq)) : targets(chessOf(m.after), sq);
   },
   // the board before game move j, with the whole game behind it so repeated positions count
@@ -735,8 +778,8 @@ const review = {
   num(j) { return (this.moves[j]?.before ?? this.moves.at(-1).after).split(" ")[5]; },
   tryMove(from, to, promotion) {
     if (!this.alt) {
-      const m = this.moves[this.i], redo = this.miss.includes(this.i) || board.map[from][0] === m.color;
-      if (redo && !this.miss.includes(this.i)) from = this.home(from);
+      const m = this.moves[this.i], redo = board.map[from][0] === m.color;
+      if (redo) from = this.home(from);
       this.fork(redo ? this.i : this.i + 1);
     }
     const a = this.alt, m = a.c.move({ from, to, promotion });
@@ -749,8 +792,15 @@ const review = {
     hush();
     hideTip(); altSeen = true;
     this.alt = { j, c: this.at(j), moves: [], ev: null, next: null };
+    $("moves").querySelector(".on")?.classList.remove("on");
   },
   tryHere() { this.fork(this.i); this.drawAlt(); },
+  // play the move that was better, and see what happens next
+  showBest() {
+    const b = toMove(chessOf(this.moves[this.i].before), this.ev[this.i].best);
+    this.fork(this.i); this.drawAlt();
+    this.tryMove(b.from, b.to, b.promotion);
+  },
   undoAlt() {
     hush();
     this.alt.c.undo(); this.alt.moves.pop(); this.alt.ev = this.alt.next = null;
@@ -847,13 +897,13 @@ const review = {
 
   nextMiss() {
     const to = this.miss.find((x) => x > this.i);
-    if (to === undefined) return show("pick");
-    this.go(to);
+    if (to === undefined && this.i === this.moves.length - 1) return show("report");
+    this.go(to ?? this.i + 1);
   },
 };
 
 /* ------------------------------------------------------------ screens */
-const TITLES = { home: "ChessCraft", best: "Best move", setup: "Play", play: "Play", pick: "Check my game", review: "Check my game", power: "Settings", who: "Best move", shot: "Use a picture" };
+const TITLES = { home: "ChessCraft", best: "Best move", setup: "Play", play: "Play", pick: "Check my game", review: "Check my game", report: "Check my game", power: "Settings", who: "Best move", shot: "Use a picture" };
 function show(s) {
   hush();
   const from = screen;
@@ -861,7 +911,7 @@ function show(s) {
   screen = s;
   const onBoard = ["best", "play", "review"].includes(s);
   $("panel").dataset.screen = s;
-  for (const k of ["home", "setup", "pick", "power", "who", "shot"]) $("s-" + k).hidden = k !== s;
+  for (const k of ["home", "setup", "pick", "power", "who", "shot", "report"]) $("s-" + k).hidden = k !== s;
   $("s-board").hidden = !onBoard;
   $("title").textContent = TITLES[s];
   $("back").hidden = s === "home";
@@ -873,14 +923,17 @@ function show(s) {
   if (s === "setup") drawSetup();
   if (s === "power") drawPower();
   if (s === "who") drawWho();
-  if (s === "pick") { openPick(from !== "review"); if (from === "review") { $("s-pick").scrollTop = mine.top; document.scrollingElement.scrollTop = mine.top; } }
+  const after = ["review", "report"].includes(from);
+  if (s === "report") review.report();
+  if (s === "pick") { openPick(!after); if (after) { $("s-pick").scrollTop = mine.top; document.scrollingElement.scrollTop = mine.top; } }
   if (s === "shot") shot.draw("ask");
   if (s === "best") {
     if (!best.s) best.load(DEFAULT_POSITION);
     if (from !== "who") board.orient("white");
     best.tool = null; best.update();
   }
-  if (!(s === "pick" && from === "review")) scrollTo(0, 0);
+  if (s === "report") $("s-report").scrollTop = 0;
+  if (!(s === "pick" && after)) scrollTo(0, 0);
   trail(s);
   tellPanel();
   keep();
@@ -918,7 +971,7 @@ const click = (id, fn) => $(id).addEventListener("click", fn);
 $("back").innerHTML = I.back; $("gear").innerHTML = I.gear + "<span>Settings</span>"; $("undo").innerHTML = I.undo + "Undo"; $("flip").innerHTML = I.flip + "Flip";
 click("back", () => {
   if (screen === "shot") { shot.n++; if (shot.ui !== "ask") return shot.draw("ask"); return show(shot.from); }
-  show(screen === "review" ? "pick" : screen === "who" ? "best" : "home");
+  show(screen === "review" ? (review.done ? "report" : "pick") : screen === "report" ? "pick" : screen === "who" ? "best" : "home");
 });
 click("gear", () => show("power"));
 // on the full page, the ChessCraft name in the top bar goes home
@@ -941,6 +994,14 @@ click("whos", (e) => {
   store.set("who", id);
   best.note = "";
   show("best");
+});
+click("moves", (e) => { const k = e.target.closest("[data-ply]")?.dataset.ply; if (k) review.go(+k); });
+click("s-report", (e) => {
+  const b = e.target.closest("button"), g = !b && e.target.closest(".graph");
+  if (g) { const r = g.getBoundingClientRect(); return review.open(Math.round(((e.clientX - r.left) / r.width) * (review.moves.length - 1))); }
+  if (b?.id === "rep-go") review.open(0);
+  if (b?.id === "rep-miss") review.open(review.miss[0]);
+  if (b?.dataset.find) review.open(review.cls.findIndex((c, k) => c === b.dataset.find && review.moves[k].color === b.dataset.of));
 });
 click("top", (e) => { if (e.target.closest("#r-try")) review.tryHere(); });
 click("undo", () => best.undo());
@@ -1073,6 +1134,7 @@ click("foot", (e) => {
     case "mistakes": { const g = game.c.pgn(), c = game.color; return review.start(g, c, "pc" + game.id + c); }
     case "r-prev": return review.go(review.i - 1);
     case "r-next": return review.go(review.i + 1);
+    case "r-best": return review.showBest();
     case "r-miss": return review.nextMiss();
   }
 });
@@ -1142,7 +1204,7 @@ function keep(now) {
   const state = {
     at: Date.now(), view: board.orientation, screen, tipSeen, altSeen, choice, best: best.s, old: best.old,
     game: { pgn: g.c.pgn(), color: g.color, level: g.level, over: g.over, id: g.id },
-    review: r.pgn ? { pgn: r.pgn, color: r.color, key: r.key, ...(r.done && { ev: r.ev, miss: r.miss, i: r.i, alt: r.alt && { j: r.alt.j, moves: r.alt.moves.map((m) => m.lan) } }) } : null,
+    review: r.pgn ? { pgn: r.pgn, color: r.color, key: r.key, ...(r.done && { ...r.found(), i: r.i, stepping: screen === "review", alt: r.alt && { j: r.alt.j, moves: r.alt.moves.map((m) => m.lan) } }) } : null,
   };
   if (!embed) try { sessionStorage.setItem("app", JSON.stringify(state)); } catch {}
   return store.set("app", state);
@@ -1160,8 +1222,8 @@ function boot(d) {
     try { c.loadPgn(d.game.pgn); Object.assign(game, d.game, { c }); } catch {}
   }
   if (d.screen === "play") { show("play"); return game.resume(); }
-  if (d.screen === "review" && d.review) return d.review.ev ? review.restore(d.review) : review.start(d.review.pgn, d.review.color, d.review.key);
-  show(d.screen in TITLES && d.screen !== "review" ? d.screen : "home");
+  if (["review", "report"].includes(d.screen) && d.review) return d.review.v === FOUND ? review.restore(d.review) : review.start(d.review.pgn, d.review.color, d.review.key);
+  show(d.screen in TITLES && !["review", "report"].includes(d.screen) ? d.screen : "home");
   if (screen === "best" && d.view === "black") { board.orient("black"); best.trays(); }
 }
 if (!embed) { playing = await liveNow(); $("playing").hidden = !playing; $("panel").inert = playing; setInterval(watchLive, 2000); document.addEventListener("visibilitychange", watchLive); }

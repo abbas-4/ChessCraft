@@ -34,7 +34,8 @@ CHECK MY GAME
 - Your latest chess.com games are listed by themselves if you're signed in. If not, type your chess.com name.
 - Games you played against the computer here are in the list too.
 - Games are checked once and remembered, so opening one again is instant.
-- It finds your mistakes and shows what was better. Use the arrows or the slider to see every move.
+- Every move gets a rating (brilliant, great, best ... mistake, blunder), why, and what was better.
+- The results screen shows how close each side was to perfect. Tap a number to jump to those moves.
 - Move any piece to try something else: it says if that's better or worse than what was played. Keep going as long
   as you like, for both sides, then "Back to game". The amber line on the side bar marks the real game.
 
@@ -60,4 +61,5 @@ Credits / licenses
 - Player levels: Maia chess networks by CSSLab (GPL-3.0) — see human/LICENSE-maia.txt
 - chess.js (BSD-2-Clause) — lib/
 - Nunito font (SIL Open Font License 1.1) — see fonts/LICENSE-nunito.txt
-- Piece set: Cburnett (CC BY-SA 3.0), sprite from cm-chessboard (MIT), see assets/
+- Chess pieces: drawn for ChessCraft
+- Opening names: lichess-org/chess-openings, public domain (CC0)

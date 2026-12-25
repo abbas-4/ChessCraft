@@ -1,0 +1,23 @@
+/* How the pieces feel: picking one up, moving it and putting it down. js/board.js does the moving. */
+
+/* pieces may leave the board's edge while they glide, so the corners are rounded one by one */
+#board .squares { overflow: visible; }
+#board .sq:nth-child(1) { border-top-left-radius: 4px; } #board .sq:nth-child(8) { border-top-right-radius: 4px; }
+#board .sq:nth-child(57) { border-bottom-left-radius: 4px; } #board .sq:nth-child(64) { border-bottom-right-radius: 4px; }
+.sq .piece { transform-origin: 50% 86%; }
+.sq.held .piece { opacity: .28; }
+.sq.over { box-shadow: inset 0 0 0 max(3px, calc(var(--b) / 130)) #fff, inset 0 0 0 calc(max(3px, calc(var(--b) / 130)) + 1.5px) #0005; }
+.sq > .gone { position: absolute; inset: 0; pointer-events: none; transform-origin: 50% 70%; }
+.holding, .holding * { cursor: grabbing !important; }
+
+/* the piece in your hand */
+.ghost { filter: none; will-change: transform; }
+.ghost .lift { position: relative; width: 100%; height: 100%; transform-origin: 50% 45%; filter: drop-shadow(0 3px 2px #0005); }
+.ghost .shade { position: absolute; left: 6%; right: 6%; top: 84%; height: 34%; border-radius: 50%; background: radial-gradient(closest-side, #0009, #0000); animation: shade .22s ease-out both; }
+@keyframes shade { from { opacity: 0; transform: translateY(-45%) scale(.55); } }
+
+/* the small mark on the corner of a square. Its colours are set where the marks are. */
+.badges { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.badge { position: absolute; display: grid; place-items: center; border-radius: 50%; animation: badge .34s both; }
+.badge > svg { display: block; width: 100%; height: 100%; }
+@keyframes badge { 0% { opacity: 0; transform: scale(.2); animation-timing-function: ease-out; } 55% { opacity: 1; transform: scale(1.22); animation-timing-function: ease-in-out; } 78% { transform: scale(.93); animation-timing-function: ease-in-out; } 100% { transform: none; } }

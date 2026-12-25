@@ -3,7 +3,7 @@
 A Chrome extension that adds a simple chess helper to the corner of chess.com. It runs Stockfish 19 on your own computer. The only thing it sends out is your chess.com name, to chess.com, to list your games.
 
 - **Find the best move:** set up any position and see the three best moves, or what a beginner or a grandmaster would play.
-- **Check my game:** your chess.com games are listed by themselves. See your mistakes and try other moves.
+- **Check my game:** your chess.com games are listed by themselves. Every move gets a rating, from brilliant to blunder, with why it was good or bad and what was better. See how accurate each side was, and try other moves.
 - **Use a picture:** paste a screenshot of a board from a video or book and get the best move.
 - **Play the computer:** five levels, from Easy to Unbeatable.
 
@@ -25,4 +25,5 @@ ChessCraft is licensed under the [GNU GPL v3](LICENSE). Bundled third-party work
 - Player levels: [Maia](https://github.com/CSSLab/maia-chess) networks by CSSLab: GPL-3.0, see `human/LICENSE-maia.txt`
 - chess.js: BSD-2-Clause, see `lib/LICENSE-chess.js.txt`
 - [Nunito](https://github.com/googlefonts/nunito) font: SIL Open Font License 1.1, see `fonts/LICENSE-nunito.txt`
-- Chess pieces by Cburnett: [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), sprite from cm-chessboard (MIT), see `assets/`
+- Chess pieces: drawn for ChessCraft
+- Opening names: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), public domain (CC0)
