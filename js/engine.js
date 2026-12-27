@@ -7,6 +7,7 @@
 // its memory back. It starts again by itself on the next search.
 const IDLE_MS = 2 * 60 * 1000;   // close the engine after this long without a search
 const LONGEST_MS = 60 * 1000;    // no search runs longer than this, whatever was asked
+const START_MS = 60 * 1000;      // a slow computer can need over 10 seconds to load it
 const STOP_RETRY_MS = 500;       // ask again if "stop" didn't work, then pull the plug
 const STOP_TRIES = 8;
 // Finish early once the answer has stopped changing (see settled() below).
@@ -15,29 +16,22 @@ const SETTLE = { depth: 16, same: 4, ms: 600, mateDepth: 10, mateSame: 3 };
 export class Engine {
   constructor() {
     this.impl = null;
-    this.flavor = null;
     this.threaded = false;
-    this.maxThreads = 1;
-    this.onStatus = () => {};
     this.onLost = () => {}; // the engine died and couldn't be brought back
   }
 
   // Rejects if the engine can't start. Safe to call again.
   async init(settings = {}, remote = false) {
-    this.onStatus("Loading engine…");
     this.impl ||= remote ? new Link() : new Local();
     this.impl.onLost = () => this.onLost();
     this.impl.configure(settings);
     this.threaded = await this.impl.wake();
-    this.flavor = this.threaded ? "Stockfish 19 (full NNUE, multi-threaded)" : "Stockfish 19 lite (single-threaded fallback)";
-    this.maxThreads = this.threaded ? Math.max(1, navigator.hardwareConcurrency || 4) : 1;
-    this.onStatus("ready");
   }
 
   // Takes effect from the next search. Never wakes a sleeping engine.
   async configure(settings) { this.impl?.configure(settings); }
 
-  // Search a position. opts: {multipv, depth, movetime, nodes, infinite, strength, searchmoves, settle}
+  // Search a position. opts: {multipv, depth, movetime, strength, searchmoves, settle}
   // settle: true finishes as soon as the answer stops changing (or an object that
   // overrides some of SETTLE). onInfo(lines) is called as the analysis improves.
   // Resolves {bestmove, lines, stopped, settled}, or null if it was replaced by a
@@ -105,7 +99,8 @@ class Local {
     this.applied = {};
     worker.onmessage = (e) => this._line(String(e.data));
     worker.onerror = (e) => this._crashed(e.message || "engine error");
-    return this._ask("uci", "uciok");
+    const slow = setTimeout(() => { if (this.worker === worker) this._crashed("the engine didn't start"); }, START_MS); // a file that won't load gives no error
+    return this._ask("uci", "uciok").finally(() => clearTimeout(slow));
   }
 
   // Ends the worker (and all its threads) now. Anything waiting on it is told.
@@ -201,16 +196,12 @@ class Local {
     this._send(`setoption name MultiPV value ${o.multipv || 1}`);
     this._send(`position fen ${job.fen}`);
     let go = "go";
-    if (o.infinite) go += " infinite";
-    else {
-      if (o.depth) go += ` depth ${o.depth}`;
-      if (o.movetime) go += ` movetime ${o.movetime}`;
-      if (o.nodes) go += ` nodes ${o.nodes}`;
-    }
+    if (o.depth) go += ` depth ${o.depth}`;
+    if (o.movetime) go += ` movetime ${o.movetime}`;
     if (o.searchmoves?.length) go += ` searchmoves ${o.searchmoves.join(" ")}`; // has to come last
     job.going = true;
     job.t0 = performance.now();
-    const longest = !o.infinite && o.movetime ? Math.min(o.movetime + 3000, LONGEST_MS) : LONGEST_MS;
+    const longest = o.movetime ? Math.min(o.movetime + 3000, LONGEST_MS) : LONGEST_MS;
     job.limit = setTimeout(() => { job.settled = true; this._halt(job); }, longest);
     this._send(go);
   }
@@ -267,7 +258,6 @@ class Local {
     if (!job?.going) return;
     if (line.startsWith("bestmove")) {
       const move = job.answer || line.split(" ")[1];
-      this.crashes = 0;
       this._finish(job, this._result(job, move === "(none)" ? null : move));
     } else if (line.startsWith("info") && line.includes(" score ") && !job.answer) {
       const info = parseInfo(line, job.turn);
@@ -338,7 +328,7 @@ class Link {
   }
 
   wake() {
-    if (this.port) return Promise.resolve(this.threaded);
+    if (this.port) { if (!this.job) this.port.postMessage({ wake: true }); return Promise.resolve(this.threaded); }
     // Try twice: the offscreen page may have been closing just as we called.
     return (this.linking ||= this._connect().catch((e) => { if (e.dropped) return this._connect(); throw e; })
       .finally(() => { this.linking = null; }));
@@ -354,7 +344,12 @@ class Link {
         else if (m.error) { port.disconnect(); reject(new Error(m.error)); }
         else if (m.id !== this.job?.id) return; // about a search we've moved on from
         else if (m.lines) this.job.onInfo?.(m.lines);
-        else { const lost = m.lost && !this.job.stopped; this._done(m.result); if (lost) this.onLost(); }
+        else {
+          const lost = m.lost && !this.job.stopped;
+          if (lost) { this.port = null; port.disconnect(); } // the next try has to start it again, not just ask
+          this._done(m.result);
+          if (lost) this.onLost();
+        }
       });
       port.onDisconnect.addListener(() => {
         void chrome.runtime.lastError;
@@ -411,15 +406,11 @@ class Link {
 // Parse a UCI info line. Scores are converted to White's point of view.
 export function parseInfo(line, turn) {
   const t = line.split(" ");
-  const info = { multipv: 1, depth: 0, cp: null, mate: null, pv: [], nps: 0, nodes: 0 };
+  const info = { multipv: 1, depth: 0, cp: null, mate: null, pv: [] };
   for (let i = 1; i < t.length; i++) {
     switch (t[i]) {
       case "depth": info.depth = +t[++i]; break;
-      case "seldepth": info.seldepth = +t[++i]; break;
       case "multipv": info.multipv = +t[++i]; break;
-      case "nodes": info.nodes = +t[++i]; break;
-      case "nps": info.nps = +t[++i]; break;
-      case "time": info.time = +t[++i]; break;
       case "score":
         if (t[i + 1] === "cp") info.cp = +t[i + 2];
         else if (t[i + 1] === "mate") info.mate = +t[i + 2];
@@ -441,14 +432,4 @@ export function winPercent(cp, mate) {
   if (mate !== null && mate !== undefined) return mate > 0 ? 100 : mate < 0 ? 0 : 50;
   const c = Math.max(-1000, Math.min(1000, cp));
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
-}
-
-export function formatScore(cp, mate) {
-  if (mate !== null && mate !== undefined) {
-    if (mate === 0) return "#";
-    return (mate > 0 ? "M" : "-M") + Math.abs(mate);
-  }
-  if (cp === null || cp === undefined) return "–";
-  const v = cp / 100;
-  return (v > 0 ? "+" : "") + v.toFixed(2);
 }

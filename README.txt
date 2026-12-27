@@ -17,24 +17,29 @@ THE PANEL ON CHESS.COM
 - Drag the top bar to move it, drag any edge or corner to resize it. Double-click the bar to reset it.
 - "-" shrinks it to a small moon pawn button. The arrow button on the start screen opens it full size in a tab.
 - Your board and your game are kept when you move between chess.com pages.
-- It never reads the board. During a game against another person it turns itself off,
+- It never reads the board. During a game against another person on chess.com it turns itself off,
   and comes back when the game is over. The full page pauses too. Bot games don't turn it off.
+- For finished games, study and practice only. Using an engine in a game against another person, Daily games
+  included, breaks chess.com's rules and can get your account closed.
 
 FIND THE BEST MOVE
 - Drag pieces anywhere, or tap a piece and then a square. Drag a piece off the board to remove it.
 - Black pieces are above the board, white pieces below. "Erase" removes one piece, "Clear" removes all.
 - Set whose turn it is. The green arrow is the best move, the two blue ones are the next best. Tap a move to play it.
 - Under the board it says who is picking the move. Tap it to see what other players would do, from a 300 beginner
-  to Magnus level (2850). Green is still the best move, whoever is picking. The
+  to world class (2850). Green is still the best move, whoever is picking. The
   1500 level is trained on real games; the others are good guesses, and none copy one person's style.
 - A legal move for the side to play counts as a move and switches the turn. Any other drag just places the piece.
 - The bar on the left shows who is ahead.
 
 CHECK MY GAME
-- Type your chess.com username and your latest games are listed. It's remembered until you press "Not you?".
+- Signed in on chess.com? Your latest games are listed by themselves. If not, type your username. It's only sent
+  to chess.com and saved on this computer. "Not you?" and then "Forget me and my games" deletes it, and it stays
+  forgotten until you type a name or press "Find me automatically".
 - Games you played against the computer here are in the list too.
-- Games are checked once and remembered, so opening one again is instant.
+- The last 30 games you checked are remembered, so opening one again is instant.
 - Every move gets a rating (brilliant, great, best ... mistake, blunder), why, and what was better.
+  The colors and signs match the ones chess.com uses: green is good, tan is a book move, red is a blunder.
 - "Start review" plays the whole game like a video, slowing down at your key moments: brilliant and great moves,
   mistakes, misses and blunders. Pause, the arrows or touching the board stop it any time.
 - "Next" goes to your next key moment and waits there. The outer arrows go to the start and the end of the game.
@@ -44,10 +49,14 @@ CHECK MY GAME
 
 USE A PICTURE (the "Use a picture" button in Find the best move, and under your games in Check my game)
 - For a video, a book or someone else's game: paste a screenshot (Ctrl+V), drop it in, or choose a picture.
-  "Grab it from another tab" lets you point at a tab instead. Then say whose turn it is.
-- When you click the icon on another website, ChessCraft takes one picture of the page you were on and looks for a
-  chess board. The picture stays in memory on your computer and is deleted right after. It never does this on sites
-  where people play live chess.
+  "Grab it from another tab" lets you point at a tab instead.
+- "See my screen", next to "Use a picture", skips the screenshot: pick a tab or window and press Share. It shows the best
+  move, then keeps watching: when a piece moves there, the board and the best move here follow. It only asks whose
+  turn it is when the picture doesn't show that. "Stop" ends it, and so does leaving Find the best move, closing the
+  panel, or a live game against a person starting on chess.com. For bots, puzzles, videos and finished games only.
+- Optional, and off until you turn it on at the bottom of that screen: when you click the icon on another website,
+  ChessCraft takes one picture of the page you are on and looks for a chess board. The picture stays in memory on
+  your computer and is deleted right after. It skips the live chess sites we know of.
 - It reads flat boards on a screen or in print, not photos of a real wooden board.
 - Have the moves as text? "I have the moves as text" takes a game (PGN) or a position (FEN).
 
@@ -59,10 +68,28 @@ SETTINGS (on the start screen)
 - Computer power: how much of your computer Stockfish may use. It only works while it is thinking, and it lets go
   of its memory when you haven't used it for a couple of minutes.
 
-Credits / licenses
-- Stockfish 19 via stockfish.js (GPL-3.0) — see engine/COPYING-stockfish.txt
-- Player levels: Maia chess networks by CSSLab (GPL-3.0) — see human/LICENSE-maia.txt
-- chess.js (BSD-2-Clause) — lib/
-- Nunito font (SIL Open Font License 1.1) — see fonts/LICENSE-nunito.txt
-- Chess pieces: drawn for ChessCraft
+KEYBOARD
+- Tab to the board, move with the arrow keys, press Enter to pick a piece up and Enter again to put it down.
+  Escape lets go. While you look through a game, the left and right arrows step through the moves.
+
+PRIVACY
+- See PRIVACY.txt.
+
+LICENSE AND SOURCE CODE
+ChessCraft is free software under the GNU General Public License, version 3 (LICENSE.txt). It comes with ABSOLUTELY
+NO WARRANTY. Its own code is not minified: the files in this folder are the source code.
+- Stockfish 19, as Stockfish.js v19.0.2, not modified, GPL-3.0 (engine/COPYING-stockfish.txt). Stockfish.js (c) 2026
+  Chess.com, LLC, based on Stockfish by T. Romstad, M. Costalba, J. Kiiski, G. Linscott and others.
+  Source: https://github.com/nmrugg/stockfish.js/tree/v19.0.2
+  Authors: https://github.com/official-stockfish/Stockfish/blob/master/AUTHORS
+- Player levels: Maia chess networks by CSSLab, University of Toronto, GPL-3.0 (human/LICENSE-maia.txt), converted to
+  12-bit weights without the value head. Originals: https://github.com/CSSLab/maia-chess
+- chess.js 1.4.0 by Jeff Hlywa, BSD-2-Clause (lib/LICENSE-chess.js.txt)
+- Nunito font, SIL Open Font License 1.1 (fonts/LICENSE-nunito.txt). The letter shapes in letters.js are from it too.
 - Opening names: lichess-org/chess-openings, public domain (CC0)
+- Reading boards from pictures: made for ChessCraft, GPL-3.0. Credits in vision/README.txt
+- Chess pieces: drawn for ChessCraft
+
+ChessCraft is an independent project. It is not affiliated with, endorsed by or sponsored by Chess.com, LLC, the
+Stockfish developers, CSSLab or Lichess. Their names are trademarks of their owners and are only used to say what
+ChessCraft works with.

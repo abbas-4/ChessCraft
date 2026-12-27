@@ -61,11 +61,13 @@
       <p id="shot-bad" role="alert"></p>
       <button class="wide" id="grab">Grab it from another tab</button>
       <button class="link" id="to-paste">I have the moves as text</button>
-      <p class="about">Your picture stays on this computer. For puzzles and finished games only: help in a live game gets accounts banned.</p>
+      <div class="ask"><span>Look for a board when I click the ChessCraft icon on a website</span><div class="seg" id="look"></div></div>
+      <p class="about">That takes one picture of the page you’re on. Pictures stay on this computer and are never sent anywhere. For puzzles and finished games only: help in a live game gets accounts banned.</p>
     </div>
     <div id="shot-found" hidden>
       <h2>Whose turn is it?</h2>
-      <div class="found"><canvas id="crop" width="480" height="480" aria-label="Your picture"></canvas><div id="mini" class="mini" aria-label="The board I read"></div></div>
+      <div class="found"><canvas id="crop" width="480" height="480" role="img" aria-label="Your picture"></canvas><div id="mini" class="mini" role="img" aria-label="The board I read"></div></div>
+      <div class="ask" id="shot-side" hidden><span>I can’t tell which way up it is. Who is at the bottom?</span><div class="seg" id="shot-side-pick"></div></div>
       <div class="sides" id="shot-turn"></div>
       <p class="why" id="shot-sure"></p>
       <button class="link" id="shot-again">Try another picture</button>
@@ -86,6 +88,7 @@
     <div class="levels" id="powers"></div>
     <p class="why" id="power-facts"></p>
     <p class="about">Runs <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">Stockfish 19</a> on your computer. The only thing sent out is your chess.com name, to chess.com, to get your games.</p>
+    <p class="about">ChessCraft is free software under the <a href="LICENSE.txt" target="_blank">GNU GPL 3</a>, with no warranty. <a href="README.txt" target="_blank">Credits and source code</a>. <a href="PRIVACY.txt" target="_blank">Privacy</a>. Not affiliated with or endorsed by Chess.com.</p>
   </section>
 
   <section id="s-who" hidden>
@@ -100,16 +103,17 @@
   <section id="s-board" hidden>
     <div id="top" class="strip"></div>
     <div id="mid">
-      <div id="bar" role="img"><div id="bar-w"></div><i id="bar-was" hidden></i></div>
+      <div id="bar" role="img"><div id="bar-w"></div><i id="bar-was" hidden></i><b id="bar-m"></b></div>
       <div id="board" role="application" aria-label="Chess board"></div>
       <p id="tip" hidden></p>
     </div>
-    <div id="moves" aria-label="Every move" hidden></div>
+    <div id="moves" role="group" aria-label="Every move" hidden></div>
     <div id="bottom" class="strip"></div>
     <div id="foot"></div>
   </section>
 </main>
 
+<p id="said" class="sr" role="status"></p>
 <div id="playing" role="status" hidden><svg class="moon" viewBox="16 -24 168 228" width="84" height="114" aria-hidden="true"><path class="m" d="M100 -24A56 56 0 0 0 62.500 73.600H56A11.700 11.700 0 0 0 56 97H66C63 130 50 146 28 160Q18 167 18 178V190Q18 202 30 202H170Q182 202 182 190V178Q182 167 172 160C150 146 137 130 134 97H144A11.700 11.700 0 0 0 144 73.600H137.500A56 56 0 0 0 100 -24Z"/><path class="c" d="M48 208C70 184 126 184 122 166C118 150 82 150 84 128C86 112 101 108 100.500 78C106 110 100 116 101 128C103 146 156 144 158 168C160 190 122 188 114 208Z"/><path class="c" stroke-width="3.420" stroke-linejoin="round" transform="translate(103 31) rotate(-14)" d="M20.87 -31.76A38 38 0 1 0 20.87 31.76A33.250 33.250 0 1 1 20.87 -31.76Z"/></svg><p><b>Paused during your game</b>ChessCraft turned itself off and comes back when your game is over, because using an engine in a live game breaks chess.com’s rules. This note is from ChessCraft. Nothing was sent to chess.com.</p></div>
 
 <script type="module" src="js/app.js"></script>

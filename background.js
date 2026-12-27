@@ -1,6 +1,6 @@
 // Toolbar icon: on chess.com it shows/hides the corner panel. Anywhere else it
-// opens the full page in a tab, with a picture of the page you were looking at
-// so that the board on it can be read.
+// opens the full page in a tab. If you allowed it, it brings a picture of the page
+// you were looking at, so that the board on it can be read.
 const isChess = (url) => /^https:\/\/(www\.)?chess\.com\//.test(url || "");
 const PAGE = chrome.runtime.getURL("app.html");
 
@@ -57,10 +57,14 @@ async function takeShot(tab) {
   return image && { image, title: tab.title || "", at: Date.now() };
 }
 
+// Off until you turn it on, on the "Use a picture" screen.
+const mayLook = async () => (await chrome.storage.local.get("sfl.look"))["sfl.look"] === true;
+
 // Kept in memory only, never on disk. The page reads it once and deletes it.
 // Whatever goes wrong here, there's just no picture.
 async function leaveShot(tab) {
   try {
+    if (!(await mayLook())) return false;
     await chrome.storage.session.remove("shot");
     const slow = new Promise((done) => setTimeout(done, 4000, null));
     const shot = await Promise.race([takeShot(tab), slow]);
@@ -106,7 +110,7 @@ chrome.action.onClicked.addListener(async (tab) => {
 let creating = null;
 async function ensureEngineHost() {
   const open = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] });
-  if (open.length) return;
+  if (open.length) return creating; // there already, but it may still be loading
   creating ||= chrome.offscreen.createDocument({
     url: "offscreen.html",
     reasons: ["WORKERS"],

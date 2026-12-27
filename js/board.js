@@ -1,4 +1,5 @@
 // Chessboard: drag, or tap a piece and tap a square. In "free" mode any piece can go anywhere.
+import { NAMES } from "./words.js";
 const FILES = "abcdefgh";
 const NS = "http://www.w3.org/2000/svg";
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -15,9 +16,12 @@ export class Board {
     Object.assign(this, { el, opts, orientation: "white", map: {}, selected: null, last: null, check: null, arrows: [], marks: {}, badge: null });
     this.drag = this.ghost = this.over = this.land = null;
     this.movingUntil = 0; // when the piece on its way to its square gets there
-    el.innerHTML = `<div class="squares">${'<div class="sq"></div>'.repeat(64)}</div><svg class="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg><div class="promo" hidden></div><div class="badges"></div>`;
-    [this.squares, this.svg, this.promo, this.badges] = el.children;
+    el.innerHTML = `<div class="squares">${'<div class="sq"></div>'.repeat(64)}</div><svg class="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg><div class="promo" hidden></div><div class="badges"></div><p class="sr" aria-live="polite"></p>`;
+    [this.squares, this.svg, this.promo, this.badges, this.say] = el.children;
+    this.cursor = "e2"; el.tabIndex = 0;
+    el.addEventListener("keydown", (e) => this.key(e));
     el.addEventListener("pointerdown", (e) => this.down(e));
+    el.addEventListener("mousedown", (e) => e.preventDefault()); // a click doesn't take the arrow keys away from the page
     el.addEventListener("contextmenu", (e) => e.preventDefault());
     addEventListener("pointermove", (e) => this.move(e));
     addEventListener("pointerup", (e) => this.up(e));
@@ -39,14 +43,9 @@ export class Board {
   }
   // [{ sq: [from, to], kind: "best" | "second" | "third" }], most important first
   setArrows(a) { this.arrows = a; this.drawArrows(); }
-  setBadge(b) {
-    const same = b && this.badge && b.sq === this.badge.sq && b.html === this.badge.html && b.cls === this.badge.cls;
-    this.badge = b || null;
-    this.render(); // only touches the squares' colours: pieces that haven't changed are left alone
-    if (!same) this.drawBadge();
-  }
   orient(o) {
     this.orientation = o; this.selected = null; this.land = null;
+    this.closePromo();
     this.squares.getAnimations({ subtree: true }).forEach((a) => a.cancel());
     this.squares.querySelectorAll(".gone").forEach((g) => g.remove());
     this.movingUntil = 0;
@@ -82,6 +81,7 @@ export class Board {
       if (this.check === sq) cls.push("check");
       if (go.has(sq)) cls.push(p ? "take" : "go");
       if (this.over === sq) cls.push("over");
+      if (this.cursor === sq) cls.push("cur");
       if (p && this.drag?.from === sq) cls.push("held"); // a faint copy stays behind
       el.className = cls.join(" ");
       // squares that look the same are left alone, so a piece on the move keeps moving
@@ -256,22 +256,47 @@ export class Board {
   drop() { this.letGo(); this.render(); }
 
   down(e) {
+    if (document.activeElement === this.el) this.el.blur(); // using the mouse now: the arrow keys go back to the page
     if (this.drag) { if (e.pointerId !== this.drag.id && !e.isPrimary) return; this.drop(); }
     if (e.button || !this.promo.hidden) return;
     const sq = this.from(e);
     if (!sq) return;
-    if (this.opts.onTap(sq)) { e.preventDefault(); return; }
-    if (this.selected && this.selected !== sq) {
-      const legal = this.opts.targets(this.selected).filter((m) => m.to === sq);
-      if (legal.length) return this.finish(this.selected, sq, legal);
-      if (this.opts.free() && !this.map[sq]) { const f = this.selected; this.selected = null; return this.opts.onFree(f, sq, this.map[f]); }
-    }
+    if (this.tap(sq)) return;
     if (this.map[sq] && this.opts.canGrab(sq)) {
       e.preventDefault();
       this.start(sq, this.map[sq], e);
       this.selected = sq;
     } else this.selected = null;
     this.render();
+  }
+  // Use the tool in your hand, or send the chosen piece here. true if that did something.
+  tap(sq) {
+    if (this.opts.onTap(sq)) return true;
+    if (!this.selected || this.selected === sq) return false;
+    const from = this.selected, legal = this.opts.targets(from).filter((m) => m.to === sq);
+    if (legal.length) { this.finish(from, sq, legal); return true; }
+    if (!this.opts.free() || this.map[sq]) return false;
+    this.selected = null;
+    this.render(); // the move may be refused
+    this.opts.onFree(from, sq, this.map[from]);
+    return true;
+  }
+  // Without a mouse: the arrow keys move a cursor, Enter or Space is a tap, Escape lets go.
+  key(e) {
+    if (e.key === "Escape" && !this.promo.hidden) { const keys = this.promo.matches(":focus-within"); this.closePromo(); this.render(); if (keys) this.el.focus(); return; }
+    if (e.altKey || e.ctrlKey || e.metaKey || e.target !== this.el || !this.el.matches(":focus-visible") || this.drag) return;
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], sq = this.cursor;
+    if (step) {
+      const [x, y] = this.xy(sq).map((v, i) => clamp(v + step[i], 0, 7));
+      this.cursor = this.at(y * 8 + x);
+    } else if (e.key === "Enter" || e.key === " ") {
+      if (!this.tap(sq)) this.selected = this.selected !== sq && this.map[sq] && this.opts.canGrab(sq) ? sq : null;
+    } else if (e.key === "Escape") this.selected = null;
+    else return;
+    e.preventDefault(); e.stopPropagation(); // the arrows also step through a game
+    this.render();
+    const p = this.map[this.cursor];
+    this.say.textContent = `${this.cursor}, ${p ? `${p[0] === "w" ? "white" : "black"} ${NAMES[p[1]]}` : "empty"}${this.selected === this.cursor ? ", picked up" : ""}`;
   }
   move(e) {
     const d = this.drag;
@@ -322,11 +347,14 @@ export class Board {
     if (!legal.some((m) => m.promotion)) return this.opts.onMove(from, to);
     const [x, y] = this.xy(to), c = this.map[from][0];
     this.promo.innerHTML = ["q", "r", "b", "n"].map((p, i) =>
-      `<button data-p="${p}" style="left:${x * 12.5}%;top:${(y ? y - i : i) * 12.5}%">${pieceSvg(c + p)}</button>`).join("");
+      `<button data-p="${p}" aria-label="${NAMES[p]}" style="left:${x * 12.5}%;top:${(y ? y - i : i) * 12.5}%">${pieceSvg(c + p)}</button>`).join("");
     this.promo.hidden = false;
     this.render();
+    const keys = this.el.matches(":focus-visible");
+    if (keys) this.promo.firstChild.focus();
     this.promo.onclick = (ev) => {
       const p = ev.target.closest("button")?.dataset.p;
+      if (keys) this.el.focus();
       this.closePromo();
       p ? this.opts.onMove(from, to, p) : this.render();
     };

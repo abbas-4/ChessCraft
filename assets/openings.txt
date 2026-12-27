@@ -115,7 +115,6 @@ Van Geet Opening: Melleby Gambit	lfkbpz
 Van Geet Opening: Myers Attack	1ji67ks
 Van Geet Opening: Napoleon Attack	66q5ba
 Van Geet Opening: Novosibirsk Variation	ac3hbo
-Van Geet Opening: Nowokunski Gambit	18woluj
 Van Geet Opening: Pfeiffer Gambit	sefjwb
 Van Geet Opening: Pfeiffer Gambit, Sleipnir Countergambit	1ttycjk
 Van Geet Opening: Reversed Nimzowitsch	19fzcdn 1vuolqq 4wd4e2 p2d3sh ax5knu gesnhg 17iu246 bcwoxx 15d9xwo n2zqx1 1btu8cw fd8ps6 ahowcw 103z7mr
@@ -1754,7 +1753,7 @@ King's Gambit Accepted: Dodo Variation	f2pr7n
 King's Gambit Accepted: Eisenberg Variation	11uuobd
 King's Gambit Accepted: Gaga Gambit	hsihtp
 King's Gambit Accepted: Lopez-Gianutio Countergambit, Hein Variation	1oidtgn
-King's Gambit Accepted: Mason-Keres Gambit	
+King's Gambit Accepted: Mason-Keres Gambit	18woluj
 King's Gambit Accepted: Orsini Gambit	1jb1f7z
 King's Gambit Accepted: Paris Gambit	1fmm9k5
 King's Gambit Accepted: Schurig Gambit, with Bb5	y3y8fd
@@ -3175,4 +3174,3 @@ King's Indian Defense: Orthodox Variation, Classical System, Kozul Gambit	pxacqa
 King's Indian Defense: Orthodox Variation, Classical System, Neo-Classical Line	1vvbd84 24wagn cd2hks 8h1j1h 1fuahpg 1v79yv1 1meal5a mdxb37
 King's Indian Defense: Orthodox Variation, Classical System, Benko Attack	i5qhjy
 King's Indian Defense: Orthodox Variation, Classical System, Traditional Line	1cwotgb
-	

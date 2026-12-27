@@ -3,11 +3,11 @@
 A Chrome extension that adds a simple chess helper to the corner of chess.com. It runs Stockfish 19 on your own computer. The only thing it sends out is your chess.com name, to chess.com, to list your games.
 
 - **Find the best move:** set up any position and see the three best moves, or what a beginner or a grandmaster would play.
-- **Check my game:** type your chess.com username to list your games. Every move gets a rating, from brilliant to blunder, with why it was good or bad and what was better. See how accurate each side was, and try other moves.
-- **Use a picture:** paste a screenshot of a board from a video or book and get the best move.
+- **Check my game:** lists your chess.com games. It finds your username if you're signed in, or you can type it. Every move gets a rating, from brilliant to blunder, with why it was good or bad and what was better. See how accurate each side was, and try other moves.
+- **Use a picture:** paste a screenshot of a board from a video or book and get the best move. Or press **See my screen** and share a tab: ChessCraft follows the board there and updates the best move as pieces move.
 - **Play the computer:** five levels, from Easy to Unbeatable.
 
-It switches itself off during live games against other people.
+It switches itself off during live games against other people on chess.com. It can't detect live games on other sites, so don't use it there: that's cheating. See [PRIVACY.txt](PRIVACY.txt) for what it reads and where it goes.
 
 ### Install
 
@@ -19,7 +19,7 @@ See [README.txt](README.txt) for how to use each feature.
 
 ## License
 
-ChessCraft is licensed under the [GNU GPL v3](LICENSE). Bundled third-party work keeps its own license:
+ChessCraft is licensed under the [GNU GPL v3](LICENSE.txt). Bundled third-party work keeps its own license:
 
 - Stockfish 19 via [stockfish.js](https://github.com/nmrugg/stockfish.js): GPL-3.0. Engine source: [Stockfish](https://github.com/official-stockfish/Stockfish).
 - Player levels: [Maia](https://github.com/CSSLab/maia-chess) networks by CSSLab: GPL-3.0, see `human/LICENSE-maia.txt`

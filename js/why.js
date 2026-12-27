@@ -2,8 +2,8 @@
 // Every reason is checked on the board or by playing the engine's own line. If
 // nothing concrete turns up, it only says how the game changed.
 import { Chess } from "../lib/chess.js";
-import { NAMES, moveWords, low } from "./words.js";
-import { VALUE, netGain, loose, material } from "./tactics.js";
+import { NAMES, moveWords, shortWords, low } from "./words.js";
+import { VALUE, netGain, loose, turned } from "./tactics.js";
 import { winPercent } from "./engine.js";
 
 const at = (fen) => new Chess(fen, { skipValidation: true });
@@ -36,7 +36,11 @@ function winnings(moves, color) {
   }
   return best;
 }
-const prize = (n) => (n >= 9 ? "a lot of pieces" : n >= 5 ? "more than a piece" : n >= 3 ? "a piece" : n === 2 ? "more than they lose" : "a pawn");
+// moves: the line in which `color` wins it
+const prize = (n, moves, color) => (n >= 5 ? "a lot of material" : n >= 3 ? (moves.some((m) => m.color === color && m.captured && m.captured !== "p") ? "a piece" : "material") : n === 2 ? "more than they lose" : "a pawn");
+const soon = (mate) => (Math.abs(mate) === 1 ? "on the next move" : `in ${Math.abs(mate)} moves`);
+// Can the piece that just took on sq be taken back? If so, nothing was "free", even when it was a good deal.
+const retaken = (fen, sq) => at(fen).moves({ verbose: true }).some((m) => m.to === sq);
 
 const between = (a, b) => { // the squares between two squares on one line, or null
   const dx = b.charCodeAt(0) - a.charCodeAt(0), dy = b[1] - a[1];
@@ -48,12 +52,16 @@ const between = (a, b) => { // the squares between two squares on one line, or n
 const pieces = (c, color) => c.board().flat().filter((p) => p && p.color === color);
 const kingOf = (c, color) => pieces(c, color).find((p) => p.type === "k")?.square;
 
+// The squares the piece on sq could take on if it were its turn. A pinned piece attacks nothing.
+const reach = (fen, sq, color) => new Set(turned(fen, color).moves({ square: sq, verbose: true }).map((m) => m.to));
+
 // The pieces a piece on sq attacks that matter: the king, something bigger, or something free.
 function hits(fen, sq) {
   const c = at(fen), me = c.get(sq);
   if (!me) return [];
-  return pieces(c, flip(me.color)).filter((p) => p.type !== "p" && c.attackers(p.square, me.color).includes(sq)
-    && (p.type === "k" || VALUE[p.type] > VALUE[me.type] || netGain(fen, p.square) > 0)).sort((a, b) => worth(b.type) - worth(a.type));
+  const can = reach(fen, sq, me.color);
+  return pieces(c, flip(me.color)).filter((p) => p.type !== "p" && (p.type === "k" ? c.attackers(p.square, me.color).includes(sq) : can.has(p.square))
+    && (p.type === "k" || (me.type !== "k" && VALUE[p.type] > VALUE[me.type]) || netGain(fen, p.square) > 0)).sort((a, b) => worth(b.type) - worth(a.type));
 }
 
 /* what a good move does, most important first: "takes a knight for free" */
@@ -61,18 +69,18 @@ function does(before, m, e, { own, their, last }) {
   const out = [], foe = flip(m.color), after = m.after, c = at(after);
   const mine = own === "your" ? "your" : "their", other = their;
   const say = (s) => out.push(s);
-  if (e?.mate && (e.mate > 0) === (m.color === "w")) say(Math.abs(e.mate) === 1 ? "sets up checkmate on the next move" : `leads to checkmate in ${Math.abs(e.mate)} moves`);
+  if (e?.mate && (e.mate > 0) === (m.color === "w")) say(`${Math.abs(e.mate) === 1 ? "sets up" : "leads to"} checkmate ${soon(e.mate)}`);
   if (castled(m)) { say("tucks the king away safely"); say("brings a rook into the game"); }
   const risk = netGain(after, m.to);
   if (m.promotion) say(`makes a new ${NAMES[m.promotion]}`);
   if (m.captured) {
     const v = VALUE[m.captured], what = `${other} ${NAMES[m.captured]}`;
     if (last?.captured && last.to === m.to) say(`takes back on ${m.to}`);
-    else if (!risk) say(`wins ${what} for free`);
+    else if (!risk && !retaken(after, m.to)) say(`wins ${what} for free`);
     else if (v - risk > 0) say(`takes ${what} and comes out ahead`);
-    else if (v === VALUE[m.piece]) say(`trades ${m.piece === "b" || m.piece === "n" || v !== VALUE[m.piece] ? "pieces" : NAMES[m.piece] + "s"}`);
+    else if (v === VALUE[m.piece]) say(`trades ${"bn".includes(m.piece) ? "pieces" : NAMES[m.piece] + "s"}`);
   }
-  const free = !risk;
+  const free = !risk && after.split(" ")[3] === "-"; // a pawn that moved two squares can be taken in passing
   if (free) {
     const h = hits(after, m.to);
     if (h.length > 1) say(`attacks ${list(h.slice(0, 2).map((p) => `${other} ${NAMES[p.type]}`))} at the same time`);
@@ -83,8 +91,8 @@ function does(before, m, e, { own, their, last }) {
   const saved = was.find((x) => x.sq !== m.from && at(after).get(x.sq) && !now.some((y) => y.sq === x.sq));
   if (saved && !c.inCheck()) say(`keeps ${mine} ${NAMES[saved.piece]} on ${saved.sq} safe`);
   if (free && !out.some((s) => s.startsWith("attacks"))) {
-    const old = new Set(loose(before, foe).map((x) => x.sq));
-    const t = loose(after, foe).find((x) => !old.has(x.sq) && c.attackers(x.sq, m.color).includes(m.to));
+    const old = new Set(loose(before, foe).map((x) => x.sq)), can = reach(after, m.to, m.color);
+    const t = loose(after, foe).find((x) => !old.has(x.sq) && can.has(x.sq));
     if (t) say(`attacks ${other} ${NAMES[t.piece]} on ${t.sq}`);
   }
   const home = m.color === "w" ? "1" : "8";
@@ -119,10 +127,10 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
     if (m.san.endsWith("#")) return { why: `Checkmate! ${You} won the game.`, better: "" };
     const facts = does(before, m, e1, words);
     let why = "";
-    if (forThem(e1) && cls !== "forced") why = forThem(e0) ? `${They} can force checkmate now, and no move here stops it.` : `Careful: this lets ${they === "they" ? "them" : "you"} force checkmate in ${Math.abs(e1.mate)} moves.`;
+    if (forThem(e1) && cls !== "forced") why = forThem(e0) || cls === "best" ? `${They} can force checkmate now, and no move here stops it.` : `Careful: this lets ${they === "they" ? "them" : "you"} force checkmate ${soon(e1.mate)}.`;
     else if (cls === "forced") why = `It was the only move ${you} could make.`;
     else if (cls === "brilliant") why = gift();
-    else if (cls === "book") why = facts.length ? `A well-known opening move. It ${facts[0].replace(/^wins (.*) for free$/, "takes $1")}.` : "A well-known opening move that lots of players use.";
+    else if (cls === "book") why = facts.length ? `A well-known opening move. It ${facts[0].replace(/^(?:wins|takes) (.*) (?:for free|and comes out ahead)$/, "takes $1")}.` : "A well-known opening move that lots of players use.";
     if (!why) {
       const two = facts.slice(0, 2);
       if (two.length > 1 && (two[0].includes(" and ") || two[1].includes(" and "))) two.pop();
@@ -142,7 +150,8 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
   const missed = () => {
     if (forMe(e0) && !forMe(e1)) {
       tip = "When their king is in trouble, look at every check.";
-      return Math.abs(e0.mate) === 1 ? `${You} had checkmate right here and missed it.` : `${You} could force checkmate in ${Math.abs(e0.mate)} moves, and this lets the king get away.`;
+      if (Math.abs(e0.mate) === 1) return `${You} had checkmate right here and missed it.`;
+      return `${You} could force checkmate ${soon(e0.mate)}, and ${at(after).isStalemate() ? "this is stalemate, so it’s a draw" : "this lets the king get away"}.`;
     }
     if (!best) return "";
     const g = best.captured ? netGain(before, best.to) : 0;
@@ -150,7 +159,7 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
     if (g >= 1 && got >= 1 && best.to !== m.to && (g > 1 || got - Math.max(0, -lost) >= 1)) {
       const n = `${their} ${NAMES[best.captured]} on ${best.to}`;
       tip = "Look for free pieces before every move.";
-      return g >= VALUE[best.captured] ? `${cap(n)} was free to take, and ${you} left it there.` : `${You} could take ${n} and come out ahead, but didn’t.`;
+      return g >= VALUE[best.captured] && !retaken(best.after, best.to) ? `${cap(n)} was free to take, and ${you} left it there.` : `${You} could take ${n} and come out ahead, but didn’t.`;
     }
     if (!best.captured || !g) {
       const f = hits(best.after, best.to), hit = good[2];
@@ -159,13 +168,13 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
         return `${You} missed a move that attacks ${list(f.slice(0, 2).map((p) => `${their} ${NAMES[p.type]}`))} at the same time.`;
       }
     }
-    if (got >= 3 && got + lost >= 2 && b0 >= 3) return `${You} could win ${prize(got)} here, and this lets the chance go.`;
+    if (got >= 3 && got + lost >= 2 && b0 >= 3) return `${You} could win ${prize(got, good, color)} here, and this lets the chance go.`;
     return "";
   };
   const punished = () => {
     if (forThem(e1) && !forThem(e0)) {
       tip = "Check that your king is safe before you move.";
-      return reply?.san.endsWith("#") ? `Now ${they} can checkmate ${yourself} right away with ${doing(reply)}.` : `This lets ${they === "they" ? "them" : "you"} force checkmate in ${Math.abs(e1.mate)} moves.`;
+      return reply?.san.endsWith("#") ? `Now ${they} can checkmate ${yourself} right away with ${doing(reply)}.` : `This lets ${they === "they" ? "them" : "you"} force checkmate ${soon(e1.mate)}.`;
     }
     if (!reply) return "";
     const them = they === "they" ? "them" : "you";
@@ -174,7 +183,7 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
     // something can be taken straight away
     if (reply.captured && lost >= 1 && !fork) {
       const sq = reply.to, x = reply.captured, thing = `${your} ${NAMES[x]}`, g = netGain(after, sq);
-      const all = g >= VALUE[x]; // nothing to take back with
+      const all = g >= VALUE[x] && !retaken(reply.after, sq); // nothing to take back with
       if (g > 0 && sq === m.to) {
         const tookBack = m.captured ? VALUE[m.captured] : 0;
         if (g - tookBack >= 1) {
@@ -222,7 +231,7 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
     }
     if (lost >= 1 && line.length > 1) {
       if (lost >= 2) tip = "Before you move, think about their best answer.";
-      const what = lost === 2 ? "come out ahead in the trades" : `win ${prize(lost)}`;
+      const what = lost === 2 ? "come out ahead in the trades" : `win ${prize(lost, line, foe)}`;
       return `Now ${they} can ${what}, starting with ${doing(reply)}.`;
     }
     return "";
@@ -231,18 +240,17 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
   if (!why && reply && !reply.captured) { // chased away
     const c = at(reply.after);
     if (m.piece !== "p" && m.piece !== "k" && VALUE[reply.piece] < VALUE[m.piece] && reply.piece !== "k" && line[1]?.from === m.to && c.attackers(m.to, foe).includes(reply.to)) {
-      why = `${They} can chase ${your} ${name} away with ${doing(reply)}, so ${you} lose${me ? "" : ""} time.`;
+      why = `${They} can chase ${your} ${name} away with ${doing(reply)}, so ${you} lose time.`;
     }
   }
-  if (!why && m.piece === "k" && !castled(m) && /[KQ]/i.test((before.split(" ")[2].match(color === "w" ? /[KQ]/ : /[kq]/) || [""])[0])) {
+  if (!why && m.piece === "k" && !castled(m) && (best?.piece !== "k" || castled(best)) && /[KQ]/i.test((before.split(" ")[2].match(color === "w" ? /[KQ]/ : /[kq]/) || [""])[0])) {
     why = `Moving the king means ${you} can’t castle anymore, so it’s harder to keep safe.`;
   }
-  if (!why && castling(best)) why = "It was a good time to castle, and the king is still in the middle.";
+  if (!why && best && castled(best) && !castled(m)) why = "It was a good time to castle, and the king is still in the middle.";
   why ||= changed();
   return { why, better: best ? instead(true) : "" };
 
   /* ---------------------------------------------------------------- pieces of the above */
-  function castling(b) { return b && castled(b); }
   function plain() {
     if (b1 === 4) return `${You}’re still winning after this.`;
     if (b1 === 3) return `It keeps ${yourself} ahead.`;
@@ -250,13 +258,12 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
     return cls === "best" || cls === "great" ? `It’s the best move here, even though ${they}’re ahead.` : `It doesn’t change much. ${They}’re still ahead.`;
   }
   function changed() {
-    const from = ["losing", "behind", "even", "ahead", "winning"];
     if (cls === "miss" && b1 >= b0) return `${They} slipped up, and this lets ${their} mistake go.`;
     if (b1 < b0) {
       if (b0 === 4) return b1 === 3 ? `${You} were winning, and now ${you}’re only a bit ahead.` : b1 === 2 ? `${You} were winning, and now the game is about even.` : `${You} were winning, and now ${they}’re ahead.`;
       if (b0 === 3) return b1 === 2 ? `${You} were ahead, and this gives the lead away.` : `${You} were ahead, and now ${they} are.`;
       if (b0 === 2) return b1 === 1 ? `The game was even, and now ${they}’re a bit ahead.` : `The game was even, and now ${they}’re winning.`;
-      return `${You} were ${from[b0]} already, and now ${they}’re winning.`;
+      return `${You} were behind already, and now ${they}’re winning.`;
     }
     if (b1 >= 3) return `${You}’re still ahead, but this gives some of the lead back.`;
     if (b1 === 2) return `The game is still close, but this makes it a bit easier for ${they === "they" ? "them" : "you"}.`;
@@ -266,8 +273,8 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
   function gift() {
     const given = loose(after, color).filter((p) => p.piece !== "p").sort((a, b) => (b.sq === m.to) - (a.sq === m.to))[0];
     if (!given) return "";
-    const n = Math.abs(e1.mate), g = `${You} gave up ${your} ${NAMES[given.piece]} on purpose`, l = play(after, e1.pv, 10);
-    if (forMe(e1)) return `${g}, and it leads to checkmate ${n === 1 ? "on the next move" : `in ${n} moves`}.`;
+    const g = `${You} gave up ${your} ${NAMES[given.piece]} on purpose`, l = play(after, e1.pv, 10);
+    if (forMe(e1)) return `${g}, and it leads to checkmate ${soon(e1.mate)}.`;
     const took = l[0]?.captured && l[0].to === given.sq;
     const net = winnings(l, color) + (m.captured ? VALUE[m.captured] : 0);
     if (took && net >= 1) return `${g}. If ${they} take it, ${you} win back even more.`;
@@ -281,10 +288,10 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
     return `${g}, and ${b1 >= 3 ? `${you}’re ahead because of it` : "it works"}.`;
   }
   function instead(tips) {
-    const mv = castled(best) ? (castled(m) ? "Castling on the other side" : "Castling") : best.promotion ? `Making a new ${NAMES[best.promotion]} on ${best.to}` : moveWords(best) + (best.captured && moveWords(best) === moveWords(m) ? ` on ${best.to}` : "");
+    const mv = castled(best) ? (castled(m) ? "Castling on the other side" : "Castling") : best.promotion ? `Making a new ${NAMES[best.promotion]} on ${best.to}` : shortWords(best, moveWords(best) === moveWords(m));
     if (best.san.endsWith("#")) return `${mv} was checkmate.`;
     const f = does(before, best, e0, { ...words, last });
-    if (forThem(e1) && !forThem(e0)) f.unshift("stops the checkmate");
+    if (forThem(e1) && !forThem(e0)) f.unshift("avoids the checkmate");
     const two = f.slice(0, 2);
     if (two.length > 1 && (two.join().includes(" and ") || two.join().length > 74)) two.pop();
     let s = `${mv} was ${cls === "excellent" || cls === "good" ? "a bit " : ""}better.${two.length ? ` It ${two.join(" and ")}.` : ""}`;

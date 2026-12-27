@@ -1,0 +1,31 @@
+CHESSCRAFT PRIVACY POLICY
+Last updated: 25 December 2026
+
+ChessCraft has no servers, accounts, ads or analytics. Its developer never receives your data.
+
+YOUR CHESS.COM USERNAME
+If you are signed in on chess.com, the extension reads your username from the page, so you don't have to type it. You
+can also type one in. When you open "Check my game", it is sent to chess.com (api.chess.com) over a secure
+connection, to get your public list of finished games. Nothing else about your account is read. As with any website, chess.com also sees your internet (IP) address. Its own privacy policy applies.
+
+YOUR GAMES
+Your username, recent games (including your opponents' usernames), games against the computer, the last board you had
+open, what the engine found, and your settings are saved in your browser on your computer. In "Check my game", press "Not you?" and then "Forget me and my games" to delete your
+username and your chess.com games. After that it is not read from the page again, unless you press "Find me
+automatically". Removing the extension deletes everything.
+
+PICTURES
+ChessCraft only takes a picture of the page you are on if you turn that on, and then only when you click its icon. It
+looks for a chess board in it. Pictures you paste, choose or grab from a tab, window or screen are used the same way. "See my screen"
+keeps looking at the tab, window or screen you picked until you press Stop or leave that page. All pictures are read on
+your computer, kept in memory only, and never sent anywhere.
+
+ON CHESS.COM
+The extension checks whether a game seems to be in progress, so that it can pause itself, and reads your
+username as described above. It does not read the board, your messages or your password.
+
+We do not sell or share your data, use it for ads or credit decisions, or let people read it. Our use of data follows
+the Chrome Web Store User Data Policy, including its Limited Use requirements.
+
+CHILDREN
+ChessCraft is for a general audience and does not knowingly collect information from children.

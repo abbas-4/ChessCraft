@@ -1,6 +1,6 @@
 // Reads a flat, digital chess board from a picture: which piece stands where. Runs on this computer only.
 //
-//   readBoard(canvas) -> null | { map, fen, white, turn, box, sure, doubts }
+//   readBoard(canvas) -> null | { map, fen, white, sideSure, turn, box, sure, doubts }
 //
 // js/findboard.js finds the board. The board is shrunk to 28 pixels a square, and a small neural net looks at each
 // square and says "empty" or one of the 12 pieces. It was trained on drawn boards only, see vision/README.txt.
@@ -12,11 +12,9 @@ const CELL = 28, EDGE = 2, SIDE = 8 * CELL + 2 * EDGE, CROP = 32;
 const KIND = [null, "wp", "wn", "wb", "wr", "wq", "wk", "bp", "bn", "bb", "br", "bq", "bk"];
 const WP = 1, WK = 6, BP = 7, BK = 12;
 
-export async function readBoard(canvas, { onStep } = {}) {
-  onStep?.("find");
+export async function readBoard(canvas) {
   const boxes = findBoard(canvas);
   if (!boxes.length) return null;
-  onStep?.("read");
   const net = await load();
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   let best = null;
@@ -282,7 +280,7 @@ export function judge(chance, board = null, edge = 0) {
   for (let i = 0; i < 64; i++) if (kind[i] && sureness[i] > 0.7) clear++;
   if (clear < men * (wk.length + bk.length ? 0.5 : 0.95)) return null;
 
-  const flip = whiteBelow(kind) + edge * 0.6 < -2;
+  const lean = whiteBelow(kind) + edge * 0.6, flip = lean < -2;
   const map = {}, rows = [];
   for (let r = 0; r < 8; r++) {
     let line = "", gap = 0;
@@ -298,7 +296,7 @@ export function judge(chance, board = null, edge = 0) {
   const legal = wk.length === 1 && bk.length === 1 && squares(WP).length < 9 && squares(BP).length < 9
     && ![...kind.keys()].some((i) => (i < 8 || i > 55) && pawn(kind[i])) && men <= 32;
   return {
-    map, fen: rows.join("/"), white: flip ? "top" : "bottom", turn: whoseTurn(kind, flip, board), box: null,
+    map, fen: rows.join("/"), white: flip ? "top" : "bottom", sideSure: Math.abs(lean) >= 3, turn: whoseTurn(kind, flip, board), box: null,
     sure: chanceAllRight(sureness, legal),
     doubts: [...kind.keys()].filter((i) => sureness[i] < UNSURE).sort((a, b) => sureness[a] - sureness[b]).slice(0, 12).map((i) => at(i, flip)),
   };

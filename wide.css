@@ -6,14 +6,7 @@
 html:not(.embed) body { padding: 0; gap: 0; }
 html:not(.embed) #panel { width: 100%; height: auto; min-height: 100dvh; border-radius: 0; box-shadow: none; overflow: visible; background: var(--ground); }
 html:not(.embed) header { position: sticky; top: 0; z-index: 10; }
-html:not(.embed) #back:not([hidden]) { order: -1; } /* small windows: the back button sits in the corner */
 html:not(.embed) section { overflow: visible; min-height: auto; }
-html:not(.embed) .card, html:not(.embed) .levels button, html:not(.embed) .sides button, html:not(.embed) .say { background: #2b2926; }
-html:not(.embed) .mv.wait { background: var(--raise); }
-html:not(.embed) #s-pick > .wide { box-shadow: 0 0 0 16px var(--ground); }
-/* won, lost or drew: a flat band down the left */
-html:not(.embed) #games .won { --how: var(--green); } html:not(.embed) #games .lost { --how: #e0705f; } html:not(.embed) #games .drew { --how: #a39f99; }
-html:not(.embed) #games [data-game] { box-shadow: none; background: linear-gradient(to right, var(--how, #a39f99) 7px, #2b2926 7px); padding-left: 23px; }
 
 /* ------------------------------------------------------------ narrow: one column that fills the window */
 @media (max-width: 999.9px) {
@@ -54,24 +47,21 @@ html:not(.embed) #games [data-game] { box-shadow: none; background: linear-gradi
 
   /* header */
   html:not(.embed) header { height: var(--top); padding: 0 var(--side); gap: 8px; }
-  html:not(.embed) #back:not([hidden]) { order: 0; }
-  html:not(.embed) header h1 { padding: 0; font-size: 18px; font-weight: 600; color: var(--soft); }
-  html:not(.embed) [data-screen=home] header h1 { font-size: 21px; font-weight: 700; color: var(--ink); letter-spacing: -.01em; }
+  html:not(.embed) header h1 { padding: 0; font-size: 18px; color: var(--soft); }
   html:not(.embed) .ico:hover, html:not(.embed) .tool:hover:not(:disabled) { background: var(--raise); }
   html:not(.embed) .tool { height: 44px; padding: 0 14px; font-size: 16px; }
-  html:not(.embed) #gear { margin-right: -10px; }
   html:not(.embed) #flip { margin-right: -14px; }
 
   html:not(.embed) section { padding: 0 var(--side) 56px; }
   html:not(.embed) h2 { margin: clamp(28px, 6vh, 72px) 0 clamp(16px, 2.8vh, 28px); font-size: clamp(30px, 2.6vw, 42px); line-height: 1.15; letter-spacing: -.02em; text-align: center; }
 
   /* start */
-  html:not(.embed) #seen { max-height: none; min-height: 0; padding: 14px 18px; border-radius: 16px; }
+  html:not(.embed) #seen { max-height: none; min-height: 0; padding: 14px 18px; }
   html:not(.embed) #seen b { font-size: 24px; } html:not(.embed) #seen small { font-size: 18px; }
 
   /* the board: board on the left, one tidy column on the right */
   html:not(.embed) #s-board { flex: none; margin-block: auto; display: grid; grid-template: auto minmax(0, 1fr) auto auto / calc(var(--barw) + var(--bargap) + var(--b)) var(--col); column-gap: var(--between); row-gap: 0; height: calc(var(--b) + 2 * var(--pad)); padding: var(--pad) var(--side); overflow: visible; }
-  html:not(.embed) #s-board::before { content: ""; grid-area: 1 / 2 / -1 / 3; border-radius: 12px; background: var(--panel); }
+  html:not(.embed) #s-board::before { content: ""; grid-area: 1 / 2 / -1 / 3; }
   html:not(.embed) #mid { grid-area: 1 / 1 / -1 / 2; align-self: start; gap: var(--bargap); justify-content: flex-start; }
   html:not(.embed) #bar { width: var(--barw); }
   html:not(.embed) .sq i { font-size: calc(12 * var(--u)); }
@@ -90,17 +80,16 @@ html:not(.embed) #games [data-game] { box-shadow: none; background: linear-gradi
   html:not(.embed) [data-screen=best] #foot, html:not(.embed) [data-screen=best] .stack { align-items: stretch; }
   html:not(.embed) .stack { gap: calc(12 * var(--u)); }
   html:not(.embed) [data-screen=best] .stack { justify-content: center; }
-  html:not(.embed) .ask1 { height: auto; gap: 12px; flex: none; }
+  html:not(.embed) .ask1 { height: auto; flex: none; }
   html:not(.embed) .turn button { width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
-  html:not(.embed) .turn span { font-size: calc(15 * var(--u)); }
   html:not(.embed) #who-btn { height: calc(54 * var(--u)); padding: 0 8px 0 14px; }
   html:not(.embed) #who-btn svg.i { width: 18px; height: 18px; }
   html:not(.embed) #who-btn b { font-size: calc(15 * var(--u)); } html:not(.embed) #who-btn small { font-size: calc(13.5 * var(--u)); }
-  html:not(.embed) .mvs { flex: 0 1 calc(312 * var(--u)); grid-template: repeat(3, minmax(0, 1fr)) / 1fr; gap: calc(9 * var(--u)); min-height: 0; }
-  html:not(.embed) .mv { padding: 4px calc(18 * var(--u)); gap: calc(16 * var(--u)); border-radius: 12px; }
+  html:not(.embed) .mvs { flex: 0 1 calc(312 * var(--u)); grid-template: repeat(3, minmax(0, 1fr)) / 1fr; gap: calc(9 * var(--u)); }
+  html:not(.embed) .mv { padding: 4px calc(18 * var(--u)); gap: calc(16 * var(--u)); }
   html:not(.embed) .mv .piece { width: calc(56 * var(--u)); height: min(100%, 56 * var(--u)); }
   html:not(.embed) .mv b { font-size: calc(23 * var(--u)); line-height: 1.2; } html:not(.embed) .mv small { font-size: calc(16 * var(--u)); }
-  html:not(.embed) .say { flex: 0 1 calc(312 * var(--u)); padding: 24px; text-align: center; border-radius: 12px; }
+  html:not(.embed) .say { flex: 0 1 calc(312 * var(--u)); padding: 24px; text-align: center; }
   html:not(.embed) .say b { font-size: calc(26 * var(--u)); line-height: 1.25; } html:not(.embed) .say small { font-size: calc(18 * var(--u)); margin-top: 6px; }
 
   /* play */
@@ -112,22 +101,19 @@ html:not(.embed) #games [data-game] { box-shadow: none; background: linear-gradi
   html:not(.embed) .line b { font-size: calc(34 * var(--u)); line-height: 1.15; letter-spacing: -.02em; } html:not(.embed) .line small { font-size: calc(19 * var(--u)); line-height: 1.35; }
   html:not(.embed) .btns { gap: 10px; }
   html:not(.embed) .btns button { flex: 1 1 auto; padding: 0 10px; height: calc(54 * var(--u)); font-size: calc(17 * var(--u)); white-space: nowrap; }
-  html:not(.embed) .btns .sq1 { flex: 0 0 calc(62 * var(--u)); padding: 0; }
   html:not(.embed) .btns svg.i { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
 
   /* check a game: words in the middle, slider and buttons at the bottom */
   html:not(.embed) [data-screen=review] #foot, html:not(.embed) [data-screen=review] .stack { display: contents; }
-  html:not(.embed) [data-screen=review] #bottom { grid-row: 3; margin-bottom: 0; }
   html:not(.embed) .head2 { padding: 0; min-height: calc(48 * var(--u)); font-size: calc(22 * var(--u)); }
   html:not(.embed) .head2 button { height: calc(46 * var(--u)); padding: 0 calc(16 * var(--u)); font-size: calc(16 * var(--u)); }
-  html:not(.embed) .two { grid-area: 2 / 2; align-self: center; margin: calc(18 * var(--u)); padding: 0; font-size: calc(20 * var(--u)); line-height: 1.4; text-align: center; }
-  html:not(.embed) .two b, html:not(.embed) .verdict b { font-size: calc(30 * var(--u)); line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; }
-  html:not(.embed) .two:not(.verdict) b { display: block; margin-top: 6px; }
+  html:not(.embed) .two { align-self: center; margin: calc(18 * var(--u)); padding: 0; font-size: calc(20 * var(--u)); line-height: 1.4; text-align: center; }
+  html:not(.embed) .verdict b { font-size: calc(30 * var(--u)); line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; }
   html:not(.embed) .verdict span { margin-top: 10px; -webkit-line-clamp: 4; text-wrap: balance; }
-  html:not(.embed) .prog { grid-area: 2 / 2; align-self: center; height: 16px; border-radius: 8px; margin: 0 calc(18 * var(--u)); }
-  html:not(.embed) [data-screen=review] .btns { grid-area: 4 / 2; margin: calc(12 * var(--u)) calc(18 * var(--u)) calc(18 * var(--u)); }
+  html:not(.embed) .prog { align-self: center; height: 16px; border-radius: 8px; margin: 0 calc(18 * var(--u)); }
+  html:not(.embed) [data-screen=review] .btns { margin: calc(12 * var(--u)) calc(18 * var(--u)) calc(18 * var(--u)); }
   html:not(.embed) .track { margin-inline: calc(18 * var(--u) - 22px); } /* the dots are placed for 22px of padding */
-  html:not(.embed) .track i { width: 11px; height: 11px; margin-left: -5px; top: 0; }
+  html:not(.embed) .track i { margin-left: -5px; }
   html:not(.embed) .trail { flex-wrap: wrap; justify-content: center; max-height: calc(var(--b) * .4); overflow: auto; }
   html:not(.embed) .trail em { font-size: calc(18 * var(--u)); padding: 6px 0; }
   html:not(.embed) .trail span { height: calc(44 * var(--u)); padding-right: 11px; }
@@ -137,39 +123,39 @@ html:not(.embed) #games [data-game] { box-shadow: none; background: linear-gradi
   html:not(.embed) #s-setup { flex: none; display: grid; grid-template: auto 1fr auto / 1fr 1fr; grid-auto-flow: column; column-gap: clamp(40px, 5vw, 80px); width: min(100% - 2 * var(--edge), 1080px); margin: 0 auto; padding: 0 0 48px; }
   html:not(.embed) #s-setup h2 { text-align: left; }
   html:not(.embed) #s-setup .sides { grid-area: 2 / 1 / 4 / 2; gap: 16px; }
-  html:not(.embed) #s-setup .sides button { height: auto; min-height: 260px; flex-direction: column; gap: 20px; font-size: 24px; border-radius: 16px; }
-  html:not(.embed) #s-setup .sides .k { width: 62%; height: auto; aspect-ratio: 1; padding: 6%; border-radius: 12px; }
+  html:not(.embed) #s-setup .sides button { height: auto; min-height: 260px; flex-direction: column; gap: 20px; }
+  html:not(.embed) #s-setup .sides .k { width: 62%; height: auto; aspect-ratio: 1; padding: 6%; }
   html:not(.embed) #s-setup .levels { gap: clamp(8px, 1.3vh, 14px); margin: 0; align-content: start; }
   html:not(.embed) #s-setup #start { grid-area: 3 / 2; margin: 22px 0 0; }
   html:not(.embed) #s-setup h2:nth-of-type(2) { grid-area: 1 / 2; }
-  html:not(.embed) .levels button { height: clamp(50px, 7.6vh, 84px); padding: 0 22px; gap: 18px; font-size: clamp(19px, 2.3vh, 26px); border-radius: 12px; }
+  html:not(.embed) .levels button { height: clamp(50px, 7.6vh, 84px); padding: 0 22px; gap: 18px; font-size: clamp(19px, 2.3vh, 26px); }
   html:not(.embed) .levels small { font-size: clamp(16px, 1.8vh, 20px); }
-  html:not(.embed) .wide { height: 62px; font-size: 21px; border-radius: 12px; }
+  html:not(.embed) .wide { height: 62px; font-size: 21px; }
 
   /* lists and settings */
   html:not(.embed) #s-power, html:not(.embed) #s-who { flex: none; width: min(100%, 640px); margin: 0 auto; padding: 0 0 56px; }
   html:not(.embed) #s-power .why:first-of-type { text-align: center; margin: -10px 0 24px; font-size: 18px; }
-  html:not(.embed) #powers button { height: auto; min-height: clamp(76px, 11vh, 116px); padding: 12px 24px; }
+  html:not(.embed) #powers button { min-height: clamp(76px, 11vh, 116px); padding: 12px 24px; }
   html:not(.embed) .why { font-size: 17px; } html:not(.embed) .about { margin: 8px 4px 0; font-size: 16px; }
 
   html:not(.embed) #s-pick { padding-inline: max(var(--side), (100% - 1360px) / 2); }
-  html:not(.embed) #games { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 14px; }
+  html:not(.embed) #games { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); }
   html:not(.embed) #games .card { min-height: 104px; padding: 16px 18px; border-radius: 14px; }
   html:not(.embed) #games .k { width: 68px; height: 68px; }
-  html:not(.embed) #games .card b { font-size: 22px; } html:not(.embed) #games .card small { font-size: 16px; }
+  html:not(.embed) #games .card b { font-size: 22px; }
   html:not(.embed) #games [data-game] { position: relative; }
   html:not(.embed) #games > :not(.card) { grid-column: 1 / -1; }
   html:not(.embed) #games .note { text-align: center; font-size: 18px; }
-  html:not(.embed) #older { width: min(100%, 380px); justify-self: center; background: none; color: var(--soft); text-decoration: underline; }
+  html:not(.embed) #older { width: min(100%, 380px); justify-self: center; background: none; box-shadow: none; color: var(--soft); text-decoration: underline; }
   html:not(.embed) #me p { justify-content: center; margin: -8px 0 20px; font-size: 18px; } html:not(.embed) #me p span { flex: 0 1 auto; }
   html:not(.embed) #me form { width: min(100%, 640px); margin: 0 auto 28px; padding: 24px; }
-  html:not(.embed) #s-pick > .wide { position: static; width: min(100%, 380px); margin: 16px auto 0; box-shadow: none; }
+  html:not(.embed) #s-pick > .wide { position: static; width: min(100%, 380px); margin: 16px auto 0; }
   html:not(.embed) #paste textarea { height: 34vh; min-height: 160px; font-size: 18px; padding: 16px; }
   html:not(.embed) #paste .wide { margin-top: 24px; }
 
   /* a picture of a board */
   html:not(.embed) #shot-ask, html:not(.embed) #paste { width: min(100%, 720px); margin: 0 auto; flex: none; }
-  html:not(.embed) #drop { flex: none; height: max(270px, 100dvh - 440px); max-height: 460px; gap: 12px; background: #2b2926; }
+  html:not(.embed) #drop { flex: none; height: max(270px, 100dvh - 440px); max-height: 460px; gap: 12px; }
   html:not(.embed) #drop.over { background: #35402a; } html:not(.embed) #drop svg.i { width: 72px; height: 72px; } html:not(.embed) #drop b { font-size: 30px; } html:not(.embed) #drop small { font-size: 18px; }
   html:not(.embed) #s-shot .about { text-align: center; }
   html:not(.embed) #shot-found { width: clamp(480px, (100dvh - 420px) * 2, min(100%, 1040px)); margin: 0 auto; flex: none; }
@@ -183,8 +169,8 @@ html:not(.embed) #games [data-game] { box-shadow: none; background: linear-gradi
   html:not(.embed) :is(#s-setup, #s-power, #s-who, #s-shot) { flex: none; margin-block: auto; }
   html:not(.embed) :is(#s-setup, #s-power, #s-who, #s-shot) h2 { margin-top: 32px; }
 }
-/* small laptops: the player button gets its own line */
-@media (min-width: 1000px) and (max-width: 1150px) {
+/* the player button gets its own line */
+@media (min-width: 1000px) {
   html:not(.embed) .ask1 { flex-wrap: wrap; } html:not(.embed) #who-btn { flex: 1 0 100%; height: 48px; }
 }
 @media (min-width: 1000px) and (max-height: 640px) {

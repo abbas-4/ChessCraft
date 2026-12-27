@@ -19,5 +19,4 @@
 /* the small mark on the corner of a square. Its colours are set where the marks are. */
 .badges { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
 .badge { position: absolute; display: grid; place-items: center; border-radius: 50%; animation: badge .34s both; }
-.badge > svg { display: block; width: 100%; height: 100%; }
 @keyframes badge { 0% { opacity: 0; transform: scale(.2); animation-timing-function: ease-out; } 55% { opacity: 1; transform: scale(1.22); animation-timing-function: ease-in-out; } 78% { transform: scale(.93); animation-timing-function: ease-in-out; } 100% { transform: none; } }

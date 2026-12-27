@@ -8,10 +8,6 @@ const MOST_MONTHS = 12; // months with only variants in them: look a bit further
 const KEEP = 40;       // games saved for next time
 
 const START = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -";
-const HOW = {
-  checkmated: "checkmate", resigned: "resigned", timeout: "time", abandoned: "left",
-  stalemate: "stalemate", repetition: "repeat", agreed: "agreed", insufficient: "material", timevsinsufficient: "material", "50move": "fifty",
-};
 const DRAWS = ["stalemate", "repetition", "agreed", "insufficient", "timevsinsufficient", "50move"];
 const TAGS = ["Event", "Site", "Date", "White", "Black", "Result", "WhiteElo", "BlackElo", "TimeControl", "Termination"];
 const SAN = /^(?:O-O(?:-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=?[QRBN])?)[+#]?$/;
@@ -19,10 +15,10 @@ const SAN = /^(?:O-O(?:-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=?[QRBN])?)[+#]?$
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const same = (a, b) => String(a ?? "").toLowerCase() === b;
 
-// "Abbas492", "@abbas492" or a pasted profile link -> "Abbas492"
+// "Name123", "@name123" or a pasted profile link -> "Name123"
 function cleanName(text) {
   let s = String(text ?? "").replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, "").trim();
-  const link = s.match(/chess\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:pub\/player|member|players?|stats(?:\/(?:live|daily|overview))?(?:\/(?:rapid|blitz|bullet|daily|chess|chess960))?|games\/archive)\/@?([^/?#\s]+)/i);
+  const link = s.match(/chess\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:pub\/player|members?|insights|players?|stats(?:\/(?:live|daily|overview))?(?:\/(?:rapid|blitz|bullet|daily|chess|chess960))?|games\/archive)\/@?([^/?#\s)]+)/i);
   if (link) { s = link[1]; try { s = decodeURIComponent(s); } catch {} }
   s = s.replace(/^@+/, "").trim();
   return /^\.*$/.test(s) ? "" : s; // "." and ".." would point at another address
@@ -99,12 +95,9 @@ function readGame(g, who) {
     if (t.end === "*") return null;
     result = t.end[1] === "/" ? "drew" : (t.end === "1-0") === (color === "w") ? "won" : "lost";
   }
-  const word = result === "won" ? them.result : me.result;
   return {
     id: String(g.uuid || g.url || `${g.end_time}-${them.username}`), pgn: t.pgn, color, result,
-    how: (Object.hasOwn(HOW, word) && HOW[word]) || (result === "drew" ? "draw" : ""),
-    them: String(them.username ?? "").slice(0, 60), theirRating: Number.isFinite(them.rating) ? them.rating : null,
-    when: (Number(g.end_time) || 0) * 1000, speed: String(g.time_class ?? ""), moves: t.moves,
+    them: String(them.username ?? "").slice(0, 60), when: (Number(g.end_time) || 0) * 1000, moves: t.moves,
   };
 }
 

@@ -51,6 +51,8 @@ chrome.runtime.onConnect.addListener((port) => {
       } catch (e) {
         if (ports.has(port)) port.postMessage({ error: String(e.message || e) });
       }
+    } else if (m.wake) {
+      (await ready).impl?.wake().catch(() => {});
     } else if (m.stop) {
       drop(port, true);
     } else if (m.id) {

@@ -63,7 +63,7 @@ function search(img, kind) {
   while (Math.min(level.w, level.h) >= 54) {
     if (f > 1 || Math.max(level.w, level.h) <= 1100) {
       const tried = [];
-      for (const g of grids(level, f).sort((a, b) => b.n - a.n)) {
+      for (const g of grids(level).sort((a, b) => b.n - a.n)) {
         if (g.s * f < MIN_SQUARE) continue;
         const near = t => Math.abs(t.s - g.s) < 0.03 * g.s && Math.abs(t.x - g.x) < 0.3 * g.s && Math.abs(t.y - g.y) < 0.3 * g.s;
         if (tried.length >= 40) break;
@@ -110,7 +110,7 @@ function crossings({ p, w, h }) {
   return r;
 }
 
-function grids(level, f) {
+function grids(level) {
   const { w, h } = level, r = crossings(level), pts = [], out = [];
   for (let y = 3; y < h - 3; y++) for (let x = 3, i = y * w + 3; x < w - 3; x++, i++) {
     const v = r[i]; if (!v) continue;
