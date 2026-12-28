@@ -7,7 +7,7 @@ import { POWERS, DEFAULT_POWER, powerFacts } from "./power.js";
 import { movesFor, needsLines } from "./human.js";
 import { listGames, savedGames, ago } from "./account.js";
 import { readBoard } from "./vision.js";
-import { RATINGS, rating, badge, rateGame, lossAt, winFor } from "./rate.js";
+import { RATINGS, rating, badge, rateGame, lossAt, winFor, isSacrifice } from "./rate.js";
 import { findOpening } from "./book.js";
 import { explain } from "./why.js";
 import { play, playMove } from "./sound.js";
@@ -496,7 +496,7 @@ const game = {
 // Your chess.com games, plus the last few you played against the computer here.
 let was = "w";
 const mine = { name: null, games: [], more: false, state: "", form: false, show: 20 }; // state: "" | loading | nobody | offline | busy
-const FOUND = 2; // goes up when games need checking again, because we look for more than we used to
+const FOUND = 3; // goes up when games need checking again, because we look for more than we used to
 const checked = () => store.get("checked", {}); // game id -> what we found, so a game is only checked once
 const SAID = { won: "Beat", lost: "Lost to", drew: "Drew with" };
 const RESULT = { "You won!": "won", "It’s a draw": "drew" };
@@ -852,7 +852,8 @@ const review = {
     if (!here()) return;
     const first = rateGame(moves, ev, count), again = new Set();
     first.cls.forEach((c, k) => {
-      if (["brilliant", "great"].includes(c) || (lossAt(moves, ev, k) >= (moves[k].color === color ? 5 : 8) && c !== "book")) again.add(k).add(k + 1);
+      // a quick look often misjudges a sacrifice, so every one that might be good is looked at again
+      if (["brilliant", "great"].includes(c) || (lossAt(moves, ev, k) < 10 && isSacrifice(moves[k], true)) || (lossAt(moves, ev, k) >= (moves[k].color === color ? 5 : 8) && c !== "book")) again.add(k).add(k + 1);
     });
     let done = 0;
     for (const k of again) {

@@ -44,16 +44,23 @@ export function lossAt(moves, ev, k) {
   return m.lan === ev[k].best ? 0 : Math.max(0, winFor(m.color, ev[k]) - winFor(m.color, ev[k + 1]));
 }
 
-// Did this move leave a piece to be taken, on purpose? A knight or more, and more than it won.
-export function isSacrifice(m) {
+// Did this move leave a piece to be taken, on purpose? A knight or more, and more than it won (a rook for a knight counts).
+// only: every other move was much worse. Then leaving a piece that was already in danger is on purpose too.
+export function isSacrifice(m, only = false) {
   if (m.promotion || m.san.includes("#")) return false; // a pawn that became a queen and got taken only cost a pawn
   const got = VALUE[m.captured] || 0;
   const left = loose(m.after, m.color).filter((x) => x.piece !== "p" && x.gain >= 2);
-  if (!left.length || left[0].gain - got < 2) return false;
+  if (!left.length || left[0].gain - got < 1) return false;
   // a piece that was being lost anyway isn't a sacrifice
   const x = left[0], moved = x.sq === m.to;
-  return netGain(m.before, moved ? m.from : x.sq) < x.gain - 1;
+  return only || netGain(m.before, moved ? m.from : x.sq) < x.gain - 1;
 }
+
+// The score for one side, in hundredths of a pawn. Far ahead, every move wins about 98% of the time,
+// so only this can still tell a good move from a sloppy one.
+const scoreFor = (c, e) => (c === "w" ? 1 : -1) * (e.mate ? Math.sign(e.mate) * 1e4 : e.cp ?? 0);
+// Winning so easily that nothing is brilliant any more. chess.com gives !! at +10 to +13, and doesn't publish its limit.
+const EASY_WIN = 1500;
 
 function rate(moves, ev, k, book) {
   const m = moves[k], e = ev[k], last = moves[k - 1];
@@ -62,9 +69,11 @@ function rate(moves, ev, k, book) {
   const legal = new Chess(m.before, { skipValidation: true }).moves().length;
   if (legal === 1) return "forced";
   const next = e.second ? winFor(m.color, e.second) : null; // how good the second best move is
-  if (loss < 2 && then >= 45 && (next === null || next < 92) && isSacrifice(m)) return "brilliant";
+  // chess.com's rule: a good piece sacrifice, (nearly) the best move, not in a bad position after it, and not winning easily without it
+  const nearBest = m.lan === e.best || (loss < 2 && scoreFor(m.color, e) - scoreFor(m.color, ev[k + 1]) <= 100);
+  if (nearBest && then >= 45 && (next === null || scoreFor(m.color, e.second) < EASY_WIN) && isSacrifice(m, next !== null && now - next >= 10)) return "brilliant";
   if (m.lan === e.best) {
-    const easy = m.captured && (last?.to === m.to || netGain(m.before, m.to) >= 3); // taking back, or taking something free
+    const easy = m.captured && (last?.to === m.to || netGain(m.before, m.to) >= 2); // taking back, or just winning a piece
     if (next !== null && now - next >= 14 && then >= 40 && next < 90 && !easy && !m.san.includes("#")) return "great";
     return "best";
   }
