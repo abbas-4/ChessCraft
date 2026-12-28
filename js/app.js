@@ -22,7 +22,6 @@ const I = {
   gear: icon('<path d="M3.500 7h9M17.500 7h3M3.500 17h3M11.500 17h9"/><circle cx="15" cy="7" r="2.500"/><circle cx="9" cy="17" r="2.500"/>'),
   hand: icon('<path d="M8 12V5.500a1.500 1.500 0 0 1 3 0V11V4a1.500 1.500 0 0 1 3 0v7V5.500a1.500 1.500 0 0 1 3 0V14c0 4-2.500 7-6.500 7-3 0-4.500-1.500-6-4l-2-3.500c-.8-1.500 1-2.500 2-1.300L8 14"/>'),
   pic: icon('<path d="M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17"/><circle cx="15.500" cy="9" r="1.300"/>'), screen: icon('<path d="M3 4h18v12H3zM8 20h8M12 16v4"/>'), look: icon('<circle cx="11" cy="11" r="6"/><path d="M15.500 15.500L20 20"/>'),
-  star: icon('<path d="M12 4l2.500 5.200 5.700.700-4.200 3.900 1.100 5.700-5.100-2.800-5.100 2.800 1.100-5.700L3.800 9.900l5.700-.700z"/>'),
   hint: icon('<path d="M9 18h6M10 21h4M8.5 14.5a6 6 0 1 1 7 0c-.6.5-.5 1-.5 1.500h-6c0-.5.1-1-.5-1.500z"/>'), flag: icon('<path d="M6 21V4M6 4h12l-3 4.500 3 4.500H6"/>'),
   first: icon('<path d="M18 5l-7 7 7 7M7 5v14"/>'), last: icon('<path d="M6 5l7 7-7 7M17 5v14"/>'),
   play: icon('<path d="M8 5l11 7-11 7z"/>'), pause: icon('<path d="M9 5v14M15 5v14"/>'),
@@ -50,7 +49,7 @@ function fill(id, html) {
   const say = box.querySelector("[data-say]");
   if (!say) return;
   clearTimeout(sayTimer);
-  sayTimer = setTimeout(() => { const t = [...say.querySelectorAll("b, small, :scope > span, .told p, .fix span")].map((x) => x.textContent.trim()).filter(Boolean).join(", "); if ($("said").textContent !== t) $("said").textContent = t; }, 700);
+  sayTimer = setTimeout(() => { const t = [...say.querySelectorAll("b, small, :scope > span")].map((x) => x.textContent.trim()).filter(Boolean).join(", "); if ($("said").textContent !== t) $("said").textContent = t; }, 700);
 }
 
 const engine = new Engine();
@@ -532,7 +531,7 @@ function drawPick() {
   const { name, state } = mine, list = gameList(), bad = state === "nobody";
   const form = !name || mine.form || bad;
   if (!(form && !bad && document.activeElement === $("me-name"))) $("me").innerHTML = form
-    ? `<form id="me-form"><label for="me-name">${bad ? `Can’t find “${esc(name)}” on chess.com` : "Want your games checked? What’s your chess.com username?"}</label><div><input id="me-name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" value="${esc(name || "")}"><button class="go">Show my games</button></div><small>Only sent to chess.com, to get your public games. Saved on this computer.${savedName() || store.get("me", null)?.off ? "" : " Signed in on chess.com? Open it and I’ll find you by myself."}</small>${savedName() ? '<button type="button" class="link" id="me-cancel">Cancel</button><button type="button" class="link" id="me-forget">Forget me and my games</button>' : store.get("me", null)?.off ? '<button type="button" class="link" id="me-auto">Find me automatically</button>' : ""}</form>`
+    ? `<form id="me-form"><label for="me-name">${bad ? `Can’t find “${esc(name)}” on chess.com` : "Want your games checked? What’s your chess.com username?"}</label><div><input id="me-name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" value="${esc(name || "")}"><button class="go">Show my games</button></div>${savedName() || store.get("me", null)?.off ? "" : "<small>Signed in on chess.com? Open it and I’ll find you by myself.</small>"}${savedName() ? '<button type="button" class="link" id="me-forget">Forget me and my games</button>' : store.get("me", null)?.off ? '<button type="button" class="link" id="me-auto">Find me automatically</button>' : ""}</form>`
     : `<p><span>Games by <b>${esc(mine.label || name.replace(/^.*\/(?=[^/?#]+)|[?#].*$/g, ""))}</b></span><button id="me-not">Not you?</button></p>`;
   const note = { offline: "Can’t reach chess.com right now.", busy: "chess.com is busy. Try again in a minute." }[state];
   const found = checked();
@@ -930,9 +929,8 @@ const review = {
     });
     playMove(m.san);
     setBar(this.ev[k + 1].cp, this.ev[k + 1].mate, m.san.endsWith("#") && "Checkmate");
-    const w = moveWords(m), who = me ? "You" : "They";
-    const { why, better } = explain({ before: m.before, move: m, cls: c, best: b || (e.best ? m : null), e0: { ...e, cp2: e.second?.cp, mate2: e.second?.mate }, e1: this.ev[k + 1], me, last: this.moves[k - 1] || null });
-    fill("foot", `<div class="stack"><div class="told"${this.playing ? "" : " data-say"}><b>${w === "Castle" ? `${who} castled` : `${who} played ${low(w)}`}</b><p>${esc(why)}</p>${slip && b ? `<button class="fix" id="r-best">${I.star}<span>${esc(better || "There was a better move.")} <u>Show me</u></span></button>` : better ? `<p class="fix">${esc(better)}</p>` : ""}</div><div class="btns step"><button id="r-first" aria-label="Go to the start" ${k ? "" : "disabled"}>${I.first}</button><button id="r-prev" aria-label="Back one move" ${k ? "" : "disabled"}>${I.back}</button><button id="r-play"></button><button id="r-next" aria-label="Forward one move" ${k < n - 1 ? "" : "disabled"}>${I.next}</button><button id="r-last" aria-label="Go to the end" ${k < n - 1 ? "" : "disabled"}>${I.last}</button><button class="go" id="r-key">${k < n - 1 ? "Next" : "Results"}</button></div></div>`);
+    const why = explain({ before: m.before, move: m, cls: c, best: b || (e.best ? m : null), e0: { ...e, cp2: e.second?.cp, mate2: e.second?.mate }, e1: this.ev[k + 1], me, last: this.moves[k - 1] || null });
+    fill("foot", `<div class="stack"><div class="told"${this.playing ? "" : " data-say"}><b>${esc(why)}</b></div><div class="btns step"><button id="r-first" aria-label="Go to the start" ${k ? "" : "disabled"}>${I.first}</button><button id="r-prev" aria-label="Back one move" ${k ? "" : "disabled"}>${I.back}</button><button id="r-play"></button><button id="r-next" aria-label="Forward one move" ${k < n - 1 ? "" : "disabled"}>${I.next}</button><button id="r-last" aria-label="Go to the end" ${k < n - 1 ? "" : "disabled"}>${I.last}</button><button class="go" id="r-key">${k < n - 1 ? "Next" : "Results"}</button></div></div>`);
     const on = $("moves").querySelector(`[data-ply="${k}"]`), box = $("moves");
     box.querySelector(".on")?.classList.remove("on");
     if (on) { on.classList.add("on"); if (on.offsetTop < box.scrollTop || on.offsetTop + on.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = on.offsetTop - box.clientHeight / 2; }
@@ -983,12 +981,6 @@ const review = {
     $("moves").querySelector(".on")?.classList.remove("on");
   },
   tryHere() { this.fork(this.i); this.drawAlt(); },
-  // play the move that was better, and see what happens next
-  showBest() {
-    const b = toMove(chessOf(this.moves[this.i].before), this.ev[this.i].best);
-    this.fork(this.i); this.drawAlt();
-    this.tryMove(b.from, b.to, b.promotion);
-  },
   undoAlt() {
     hush();
     this.alt.c.undo(); this.alt.moves.pop(); this.alt.ev = this.alt.next = null;
@@ -1109,7 +1101,7 @@ function show(s) {
   if (s === "who") drawWho();
   const after = ["review", "report"].includes(from);
   if (s === "report") review.report();
-  if (s === "pick") { openPick(!after); if (after) { $("s-pick").scrollTop = mine.top; document.scrollingElement.scrollTop = mine.top; } }
+  if (s === "pick") { mine.form = false; openPick(!after); if (after) { $("s-pick").scrollTop = mine.top; document.scrollingElement.scrollTop = mine.top; } }
   if (s === "shot") shot.draw("ask");
   if (s === "best") {
     if (!best.s) best.load(DEFAULT_POSITION);
@@ -1152,7 +1144,6 @@ function drawPower() {
 }
 function drawWho() {
   fill("whos", WHO.map((w, i) => `<button data-who="${w.id}" aria-pressed="${who === w}">${dots(7, 6 - i, 3)}<span>${w.name}</span><small>${w.elo ?? "Stockfish 19, 3600+"}</small></button>`).join(""));
-  $("who-note").textContent = "Club player copies millions of real games. The other levels are good guesses. Green is always the best move.";
 }
 function refresh() { if (screen === "best") best.paint(); if (screen === "play") game.paint(); if (screen === "review" && review.alt) review.sayAlt(); }
 
@@ -1235,7 +1226,7 @@ function dropGames() { // what this page still has of them
   if (!embed) sessionStorage.removeItem("app");
   keep();
 }
-click("me", (e) => { if (e.target.closest("#me-forget")) return forgetMe(); if (e.target.closest("#me-auto")) { delete saved["sfl.me"]; chrome.storage.local.remove("sfl.me"); return drawPick(); } if (e.target.closest("#me-cancel")) { mine.form = false; e.target.blur(); return openPick(); } if (e.target.closest("#me-not")) { mine.form = true; drawPick(); $("me-name").select(); } });
+click("me", (e) => { if (e.target.closest("#me-forget")) return forgetMe(); if (e.target.closest("#me-auto")) { delete saved["sfl.me"]; chrome.storage.local.remove("sfl.me"); return drawPick(); } if (e.target.closest("#me-not")) { mine.form = true; drawPick(); $("me-name").select(); } });
 $("me").addEventListener("submit", (e) => {
   e.preventDefault();
   const name = $("me-name").value.trim();
@@ -1343,7 +1334,6 @@ click("foot", (e) => {
     case "r-prev": return review.go(review.i - 1);
     case "r-next": return review.go(review.i + 1);
     case "r-play": return review.toggle();
-    case "r-best": return review.showBest();
     case "r-key": return review.next();
     case "r-first": return review.go(0);
     case "r-last": return review.go(review.moves.length - 1);

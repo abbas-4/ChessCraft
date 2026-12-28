@@ -27,15 +27,7 @@
   const moon = (w, h) => `<svg class="moon" viewBox="16 -24 168 228" width="${w}" height="${h}" aria-hidden="true"><path class="m" d="M100 -24A56 56 0 0 0 62.500 73.600H56A11.700 11.700 0 0 0 56 97H66C63 130 50 146 28 160Q18 167 18 178V190Q18 202 30 202H170Q182 202 182 190V178Q182 167 172 160C150 146 137 130 134 97H144A11.700 11.700 0 0 0 144 73.600H137.500A56 56 0 0 0 100 -24Z"/><path class="c" d="M48 208C70 184 126 184 122 166C118 150 82 150 84 128C86 112 101 108 100.500 78C106 110 100 116 101 128C103 146 156 144 158 168C160 190 122 188 114 208Z"/><path class="c" stroke-width="3.420" stroke-linejoin="round" transform="translate(103 31) rotate(-14)" d="M20.87 -31.76A38 38 0 1 0 20.87 31.76A33.250 33.250 0 1 1 20.87 -31.76Z"/></svg>`;
   // Text as shapes (letters.js), with the words still there for screen readers.
   const word = (t, size, weight) => chesscraftWord(t, size, weight)?.svg ?? t;
-  function lines(t, size, weight, width) {
-    const out = [""];
-    for (const w of t.split(" ")) {
-      const next = (out.at(-1) + " " + w).trim();
-      if ((chesscraftWord(next, size, weight)?.w ?? 0) > width) out.push(w); else out[out.length - 1] = next;
-    }
-    return out.map((l) => word(l, size, weight)).join("");
-  }
-  const WHY = ["Paused during your game", "ChessCraft turned itself off and comes back when the game is over, because using an engine in a live game breaks chess.com’s rules. This note is from ChessCraft. Nothing was sent to chess.com."];
+  const WHY = ["Paused during your game", "Comes back when it’s over."];
   root.innerHTML = `
     <style>
       :host { all: initial; }
@@ -98,7 +90,7 @@
       ${["n", "s", "e", "w", "nw", "ne", "sw", "se"].map((d) => `<div class="rz ${d}" data-rz="${d}"></div>`).join("")}
     </div>
     <button class="pill" aria-label="Open ChessCraft" hidden>${moon(22, 30)}</button>
-    <div class="note" role="status" aria-label="${WHY.join(". ")}" hidden><b>${word(WHY[0], 16, 900)}</b>${lines(WHY[1], 14, 600, 238)}</div>`;
+    <div class="note" role="status" aria-label="${WHY.join(". ")}" hidden><b>${word(WHY[0], 16, 900)}</b>${word(WHY[1], 14, 600)}</div>`;
   const q = (s) => root.querySelector(s);
   const win = q(".win"), pill = q(".pill"), note = q(".note"), bar = q(".bar");
 

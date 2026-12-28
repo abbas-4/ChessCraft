@@ -38,7 +38,7 @@ CHECK MY GAME
   forgotten until you type a name or press "Find me automatically".
 - Games you played against the computer here are in the list too.
 - The last 30 games you checked are remembered, so opening one again is instant.
-- Every move gets a rating (brilliant, great, best ... mistake, blunder), why, and what was better.
+- Every move gets a rating (brilliant, great, best ... mistake, blunder) and why.
   The colors and signs match the ones chess.com uses: green is good, tan is a book move, red is a blunder.
 - "Start review" plays the whole game like a video, slowing down at your key moments: brilliant and great moves,
   mistakes, misses and blunders. Pause, the arrows or touching the board stop it any time.
