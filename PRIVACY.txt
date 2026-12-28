@@ -1,5 +1,5 @@
 CHESSCRAFT PRIVACY POLICY
-Last updated: 25 December 2026
+Last updated: 27 December 2026
 
 ChessCraft has no servers, accounts, ads or analytics. Its developer never receives your data.
 
@@ -22,7 +22,9 @@ your computer, kept in memory only, and never sent anywhere.
 
 ON CHESS.COM
 The extension checks whether a game seems to be in progress, so that it can pause itself, and reads your
-username as described above. It does not read the board, your messages or your password.
+username as described above. On the pages for playing a bot or a coach, and only while you have "Hints" or "See my
+screen" on, it also reads where the pieces stand, to show the best moves. That stays on your computer. It does not read
+your messages or your password.
 
 We do not sell or share your data, use it for ads or credit decisions, or let people read it. Our use of data follows
 the Chrome Web Store User Data Policy, including its Limited Use requirements.

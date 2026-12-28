@@ -1,8 +1,8 @@
-// Says in plain words what a move did, and what would have been better.
+// Says in plain words what a move did.
 // Every reason is checked on the board or by playing the engine's own line. If
 // nothing concrete turns up, it only says how the game changed.
 import { Chess } from "../lib/chess.js";
-import { NAMES, moveWords, shortWords, low } from "./words.js";
+import { NAMES, moveWords, low } from "./words.js";
 import { VALUE, netGain, loose, turned } from "./tactics.js";
 import { winPercent } from "./engine.js";
 
@@ -124,7 +124,7 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
 
   /* ---------------------------------------------------------------- good moves */
   if (!wrong) {
-    if (m.san.endsWith("#")) return { why: `Checkmate! ${You} won the game.`, better: "" };
+    if (m.san.endsWith("#")) return `Checkmate! ${You} won the game.`;
     const facts = does(before, m, e1, words);
     let why = "";
     if (forThem(e1) && cls !== "forced") why = forThem(e0) || cls === "best" ? `${They} can force checkmate now, and no move here stops it.` : `Careful: this lets ${they === "they" ? "them" : "you"} force checkmate ${soon(e1.mate)}.`;
@@ -138,18 +138,14 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
       const gap = e0.cp2 === undefined && e0.mate2 === undefined ? null : w0 - win({ cp: e0.cp2, mate: e0.mate2 });
       if (cls === "great" && gap >= 10) why = `${two.length ? `It ${two[0]}. ` : ""}Nothing else was nearly as good.`;
     }
-    let better = "";
-    if ((cls === "excellent" || cls === "good") && best && best.lan !== m.lan && w0 - w1 >= 2) better = instead(false);
-    return { why, better };
+    return why;
   }
 
   /* ---------------------------------------------------------------- moves that went wrong */
   const line = play(after, e1.pv), reply = line[0], lost = winnings(line, foe) - (m.captured ? VALUE[m.captured] : 0) - (m.promotion ? VALUE[m.promotion] - 1 : 0);
   const good = best ? play(before, e0.pv?.[0] === best.lan ? e0.pv : [best.lan]) : [];
-  let tip = "";
   const missed = () => {
     if (forMe(e0) && !forMe(e1)) {
-      tip = "When their king is in trouble, look at every check.";
       if (Math.abs(e0.mate) === 1) return `${You} had checkmate right here and missed it.`;
       return `${You} could force checkmate ${soon(e0.mate)}, and ${at(after).isStalemate() ? "this is stalemate, so it’s a draw" : "this lets the king get away"}.`;
     }
@@ -158,13 +154,11 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
     const got = winnings(good, color);
     if (g >= 1 && got >= 1 && best.to !== m.to && (g > 1 || got - Math.max(0, -lost) >= 1)) {
       const n = `${their} ${NAMES[best.captured]} on ${best.to}`;
-      tip = "Look for free pieces before every move.";
       return g >= VALUE[best.captured] && !retaken(best.after, best.to) ? `${cap(n)} was free to take, and ${you} left it there.` : `${You} could take ${n} and come out ahead, but didn’t.`;
     }
     if (!best.captured || !g) {
       const f = hits(best.after, best.to), hit = good[2];
       if (f.length > 1 && hit?.from === best.to && hit.captured && f.some((p) => p.square === hit.to) && got >= 2) {
-        tip = "Look for moves that attack two things at once.";
         return `${You} missed a move that attacks ${list(f.slice(0, 2).map((p) => `${their} ${NAMES[p.type]}`))} at the same time.`;
       }
     }
@@ -173,7 +167,6 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
   };
   const punished = () => {
     if (forThem(e1) && !forThem(e0)) {
-      tip = "Check that your king is safe before you move.";
       return reply?.san.endsWith("#") ? `Now ${they} can checkmate ${yourself} right away with ${doing(reply)}.` : `This lets ${they === "they" ? "them" : "you"} force checkmate ${soon(e1.mate)}.`;
     }
     if (!reply) return "";
@@ -187,16 +180,13 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
       if (g > 0 && sq === m.to) {
         const tookBack = m.captured ? VALUE[m.captured] : 0;
         if (g - tookBack >= 1) {
-          tip = "Before you let go of a piece, check what can take it.";
           if (m.captured) return `${You} took a ${NAMES[m.captured]}, but ${they} can take ${thing} back, and that’s worth more.`;
           return all ? `${You} put ${thing} on ${sq}, where ${they} can take it for free.` : `${You} put ${thing} on ${sq}, where ${they} can take it with a ${NAMES[reply.piece]}.`;
         }
       } else if (g > 0) {
         const old = loose(before, color).find((p) => p.sq === sq), here = at(before).get(sq);
-        tip = "Before you move, check what they can take.";
         if (old && old.gain >= g) return `${cap(thing)} on ${sq} was in danger, and this move doesn’t save it.`;
         if (here && at(before).attackers(sq, color).includes(m.from) && !at(after).attackers(sq, color).includes(m.to)) {
-          tip = "Before you move a piece, check what it’s guarding.";
           return `${cap(your)} ${name} was guarding the ${NAMES[x]} on ${sq}. Now ${they} can take it.`;
         }
         const guards = at(after).attackers(sq, color).length;
@@ -211,12 +201,10 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
       const c = at(reply.after), prey = `${your} ${NAMES[hit.captured]}`, there = c.get(hit.to)?.color === color && c.get(hit.to).type === hit.captured;
       const f = twice, go = `${they} can play ${doing(reply)}`;
       if (fork) {
-        tip = reply.piece === "n" ? "Watch where their knights can jump." : "Look out for moves that attack two things.";
         const both = [f.find((p) => p.square === hit.to), f.find((p) => p.square !== hit.to)].sort((a, b) => worth(b.type) - worth(a.type));
         return `Now ${go} and attack ${list(both.map((p) => (both[0].type === both[1].type ? `${your} ${NAMES[p.type]} on ${p.square}` : `${your} ${NAMES[p.type]}`)))} at the same time.`;
       }
       if (there && hit.from !== reply.to && between(hit.from, hit.to)?.includes(reply.from)) {
-        tip = "Look at what’s hiding behind their pieces.";
         return `${cap(their)} ${NAMES[reply.piece]} can move out of the way, and then ${their} ${NAMES[hit.piece]} attacks ${prey}.`;
       }
       if (there && hit.captured !== "p" && c.attackers(hit.to, foe).includes(reply.to)) {
@@ -230,7 +218,6 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
       }
     }
     if (lost >= 1 && line.length > 1) {
-      if (lost >= 2) tip = "Before you move, think about their best answer.";
       const what = lost === 2 ? "come out ahead in the trades" : `win ${prize(lost, line, foe)}`;
       return `Now ${they} can ${what}, starting with ${doing(reply)}.`;
     }
@@ -248,7 +235,7 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
   }
   if (!why && best && castled(best) && !castled(m)) why = "It was a good time to castle, and the king is still in the middle.";
   why ||= changed();
-  return { why, better: best ? instead(true) : "" };
+  return why;
 
   /* ---------------------------------------------------------------- pieces of the above */
   function plain() {
@@ -286,16 +273,5 @@ export function explain({ before, move: m, cls, best, e0 = {}, e1 = {}, me = tru
       return `${g}, and ${they}’re better off not taking it.`;
     }
     return `${g}, and ${b1 >= 3 ? `${you}’re ahead because of it` : "it works"}.`;
-  }
-  function instead(tips) {
-    const mv = castled(best) ? (castled(m) ? "Castling on the other side" : "Castling") : best.promotion ? `Making a new ${NAMES[best.promotion]} on ${best.to}` : shortWords(best, moveWords(best) === moveWords(m));
-    if (best.san.endsWith("#")) return `${mv} was checkmate.`;
-    const f = does(before, best, e0, { ...words, last });
-    if (forThem(e1) && !forThem(e0)) f.unshift("avoids the checkmate");
-    const two = f.slice(0, 2);
-    if (two.length > 1 && (two.join().includes(" and ") || two.join().length > 74)) two.pop();
-    let s = `${mv} was ${cls === "excellent" || cls === "good" ? "a bit " : ""}better.${two.length ? ` It ${two.join(" and ")}.` : ""}`;
-    if (tips && me && tip && s.length + tip.length < 150) s += " " + tip;
-    return s;
   }
 }
