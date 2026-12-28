@@ -42,7 +42,7 @@ CHECK MY GAME
 - Signed in on chess.com? Your latest games are listed by themselves. If not, type your username. It's only sent
   to chess.com and saved on this computer. "Not you?" and then "Forget me and my games" deletes it, and it stays
   forgotten until you type a name or press "Find me automatically".
-- Games you played against the computer here are in the list too.
+- Games you played against the computer in an older version are in the list too.
 - The last 30 games you checked are remembered, so opening one again is instant.
 - Every move gets a rating (brilliant, great, best ... mistake, blunder) and why.
   The colors and signs match the ones chess.com uses: green is good, tan is a book move, red is a blunder.
@@ -71,9 +71,14 @@ USE A PICTURE (the "Use a picture" button in Find the best move, and under your 
 - It reads flat boards on a screen or in print, not photos of a real wooden board.
 - Have the moves as text? "I have the moves as text" takes a game (PGN) or a position (FEN).
 
-PLAY THE COMPUTER
-- Pick a side and one of five levels, from Easy to Unbeatable (full strength).
-- Undo, Hint and Give up are under the board. Leaving mid-game is fine: "Play the computer" brings it back.
+SOLVE PUZZLES
+- Checkmate in 1, Fork, Pin and Trap the queen: 1000 puzzles each, from real games, easiest first. The other side
+  moves, then you find the move. One right move solves it, and any checkmate counts.
+- From your games: the mistakes ChessCraft found when you used Check my game, newest first. Find what you missed. The
+  last 200 are kept. A move that is just as good as the best one counts too.
+- Beat the clock: two minutes and three lives, a mix of all four, harder as you go. The clock starts when you touch
+  the board, and waits while the board is hidden.
+- Hint shows which piece to move. Undo takes back a wrong move. Give up plays the answer.
 
 SETTINGS (on the start screen)
 - Computer power: how much of your computer Stockfish may use. It only works while it is thinking, and it lets go
@@ -98,6 +103,7 @@ NO WARRANTY. Its own code is not minified: the files in this folder are the sour
 - chess.js 1.4.0 by Jeff Hlywa, BSD-2-Clause (lib/LICENSE-chess.js.txt)
 - Nunito font, SIL Open Font License 1.1 (fonts/LICENSE-nunito.txt). The letter shapes in letters.js are from it too.
 - Opening names: lichess-org/chess-openings, public domain (CC0)
+- Puzzles: a small part of the Lichess puzzle database (database.lichess.org), public domain (CC0)
 - Reading boards from pictures: made for ChessCraft, GPL-3.0. Credits in vision/README.txt
 - Chess pieces: drawn for ChessCraft
 

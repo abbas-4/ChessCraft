@@ -11,6 +11,7 @@ import { RATINGS, rating, badge, rateGame, lossAt, winFor, isSacrifice } from ".
 import { findOpening } from "./book.js";
 import { explain } from "./why.js";
 import { play, playMove } from "./sound.js";
+import { TRICKS, parse, split, allPuzzles, clockPuzzle, isRight, fromGame } from "./puzzles.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); // names from the web are only ever text
@@ -25,12 +26,13 @@ const I = {
   pic: icon('<path d="M4 5h16v14H4zM4 16l5-5 4 4 2.500-2.500L20 17"/><circle cx="15.500" cy="9" r="1.300"/>'), screen: icon('<path d="M3 4h18v12H3zM8 20h8M12 16v4"/>'), look: icon('<circle cx="11" cy="11" r="6"/><path d="M15.500 15.500L20 20"/>'),
   hint: icon('<path d="M9 18h6M10 21h4M8.5 14.5a6 6 0 1 1 7 0c-.6.5-.5 1-.5 1.500h-6c0-.5.1-1-.5-1.500z"/>'), flag: icon('<path d="M6 21V4M6 4h12l-3 4.500 3 4.500H6"/>'),
   first: icon('<path d="M18 5l-7 7 7 7M7 5v14"/>'), last: icon('<path d="M6 5l7 7-7 7M17 5v14"/>'),
+  on: icon('<path d="M5 12h13M12.500 6l6 6-6 6"/>'), yes: icon('<path d="M5 12.500l5 5 9.500-10.500"/>'), no: icon('<path d="M6 6l12 12M18 6L6 18"/>'),
   play: icon('<path d="M8 5l11 7-11 7z"/>'), pause: icon('<path d="M9 5v14M15 5v14"/>'),
 };
 const embed = document.documentElement.classList.contains("embed"); // running in the chess.com panel
 
 // Saved state lives in extension storage, so the panel and the full tab share it.
-const saved = await chrome.storage.local.get(["sfl.app", "sfl.power2", "sfl.games", "sfl.who", "sfl.me", "sfl.checked", "sfl.popped", "sfl.look"]);
+const saved = await chrome.storage.local.get(["sfl.app", "sfl.power2", "sfl.games", "sfl.who", "sfl.me", "sfl.checked", "sfl.popped", "sfl.look", "sfl.puzzles", "sfl.mistakes"]);
 const store = {
   get: (k, d) => saved["sfl." + k] ?? d,
   set: (k, v) => { saved["sfl." + k] = v; return chrome.storage.local.set({ ["sfl." + k]: v }); },
@@ -121,13 +123,14 @@ const ARROWS = ["best", "second", "third"];
 
 /* ------------------------------------------------------------ board */
 const board = new Board($("board"), {
-  canGrab: (sq) => (screen === "best" ? true : screen === "play" ? game.myTurn() && targets(game.c, sq).length > 0 : review.targets(sq).length > 0),
-  targets: (sq) => (screen === "best" ? (best.ok ? targets(chessOf(best.fen()), sq) : []) : screen === "review" ? review.targets(sq) : screen === "play" && game.myTurn() ? targets(game.c, sq) : []),
+  canGrab: (sq) => (screen === "best" ? true : screen === "play" ? puzzle.myTurn() && targets(puzzle.c, sq).length > 0 : review.targets(sq).length > 0),
+  targets: (sq) => (screen === "best" ? (best.ok ? targets(chessOf(best.fen()), sq) : []) : screen === "review" ? review.targets(sq) : screen === "play" && puzzle.myTurn() ? targets(puzzle.c, sq) : []),
   free: () => screen === "best",
-  onMove: (f, t, p) => (screen === "best" ? best.play(f, t, p) : screen === "review" ? review.tryMove(f, t, p) : game.mine(f, t, p)),
+  onMove: (f, t, p) => (screen === "best" ? best.play(f, t, p) : screen === "review" ? review.tryMove(f, t, p) : puzzle.mine(f, t, p)),
   onFree: (f, t, p) => best.put(f, t, p),
   onTap: (sq) => {
     hideTip();
+    if (screen === "play") puzzle.start();
     return screen === "best" && best.tap(sq);
   },
 });
@@ -364,143 +367,170 @@ for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => {
   setTimeout(() => { if (screen === "best" && !best.held) best.paint(); }); // after the click itself
 });
 
-/* ------------------------------------------------------------ 2. play the computer */
-const LEVELS = [
-  { name: "Easy", note: "Makes mistakes", easy: true },
-  { name: "Medium", note: "1350", elo: 1350, depth: 1 },
-  { name: "Hard", note: "1800", elo: 1800, depth: 4 },
-  { name: "Expert", note: "2400", elo: 2400, depth: 7 },
-  { name: "Unbeatable", note: "Full strength" },
-];
-// With 1 second at most: the same move as a much longer look in 38 of 42 test positions, and as strong on average
-const UNBEATABLE = { depth: 16, same: 5, ms: 300 };
-const choice = { color: "w", level: 0 };
-function drawSetup() {
-  fill("sides", ["w", "b"].map((c) => `<button data-side="${c}" aria-pressed="${choice.color === c}"><span class="k ${c === "w" ? "w" : "bk"}">${pieceSvg(c + "k")}</span>${side(c)}</button>`).join(""));
-  fill("levels", LEVELS.map((l, i) => `<button data-level="${i}" aria-pressed="${choice.level === i}"><i class="dots">${LEVELS.map((_, k) => `<i class="${k <= i ? "on" : ""}" style="height:${7 + k * 4}px"></i>`).join("")}</i><span>${l.name}</span><small>${l.note}</small></button>`).join(""));
+/* ------------------------------------------------------------ 2. puzzles */
+function drawTricks() {
+  const heart = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C-6 9 4-4 12 4.5C20-4 30 9 12 21Z"/></svg>';
+  const pic = { yours: '<img src="crew/detective.webp" alt="">', clock: `<span class="two-min">${heart.repeat(3)}<b>2:00</b></span>` };
+  fill("tricks", Object.entries(TRICKS).map(([id, t]) => `<button data-trick="${id}"><i>${pic[id] || pieceSvg(t.pic)}</i><b>${t.name}</b><small>${t.note}</small></button>`).join(""));
 }
 
-const game = {
-  c: new Chess(), log: [], color: "w", level: 0, busy: false, over: null, hint: null,
-  myTurn() { return !this.over && !this.busy && this.c.turn() === this.color; },
-  id: 0,
-  going() { return !this.over && this.log.length > 0; },
-  start(color, level) {
-    hush();
-    Object.assign(this, { c: new Chess(), log: [], color, level, busy: false, over: null, hint: null, id: Date.now() });
+const RUN = 120000; // Beat the clock: two minutes
+const puzzle = {
+  // mode: a key of TRICKS. line: the puzzle as it's written in the file. log: the moves on the board. wrong: yours wasn't the answer.
+  // over: null | "solved" | "gave". busy: the engine is looking at your move. them: who you played, if it's from your own game. n: which one it is in its list.
+  // run: Beat the clock only, { left, lives, log, seen, on, over }
+  c: new Chess(), log: [], moves: [], line: "", mode: "", them: "", n: 0, color: "w", wrong: false, busy: false, over: null, hint: false, run: null, timer: 0, beat: 0,
+  myTurn() { return !!this.line && !this.over && !this.wrong && !this.busy && !this.run?.over && this.c.turn() === this.color; },
+  load(line, mode, them = "", over = null, n = 0) {
+    const p = parse(line), c = new Chess(p.fen), log = over ? p.moves.map((u) => c.move(split(u))) : [];
+    clearTimeout(this.timer);
+    Object.assign(this, p, { c, log, line, mode, them, over, n, wrong: false, busy: false, hint: false });
+  },
+  clear() { this.stop(); Object.assign(this, { line: "", mode: "", them: "", log: [], c: new Chess(), color: "w", over: null, wrong: false, busy: false, run: null }); },
+  async next(mode) {
+    const from = screen, all = await allPuzzles().catch(() => null);
+    if (!all || screen !== from) return;
+    this.clear(); this.mode = mode;
+    if (mode === "clock") { this.run = { left: RUN, lives: 3, log: [], seen: new Set(), on: false, over: null }; this.deal(all); }
+    else if (mode === "yours") {
+      const [first] = store.get("mistakes", []);
+      if (first) this.load(first.line, mode, first.them);
+    } else {
+      const list = all.filter((l) => l.startsWith(mode + ",")), n = store.get("puzzles", {})[mode] || 0; // how far you are in each trick
+      this.load(list[n % list.length], mode, "", null, n);
+    }
+    if (screen !== "play") show("play");
     this.resume();
   },
-  resume(turnBoard = true) {
-    this.busy = false; this.hint = null;
-    if (turnBoard) board.orient(this.color === "w" ? "white" : "black");
-    this.c.isCheckmate() ? setBar(0, this.c.turn() === "w" ? -1 : 1, "Checkmate") : setBar(0, null);
-    this.update();
-    this.turn();
+  deal(all) {
+    const line = clockPuzzle(all, this.solved(), this.run.seen);
+    this.run.seen.add(line);
+    this.load(line, "clock");
   },
-  last() { return this.log.at(-1); },
-  mine(from, to, promotion) {
-    this.hint = null;
-    const m = this.c.move({ from, to, promotion });
+  // Solved or given up: it had its turn. Until then the same one comes back
+  finish(how) {
+    this.over = how;
+    if (this.mode === "yours") {
+      const all = store.get("mistakes", []), it = all.find((o) => o.line === this.line);
+      if (it) store.set("mistakes", [...all.filter((o) => o !== it), it]);
+    } else if (!this.run) store.set("puzzles", { ...store.get("puzzles", {}), [this.mode]: this.n + 1 });
+  },
+  again() { this.load(this.line, this.mode, this.them, null, this.n); this.resume(); },
+  resume() { board.orient(this.color === "w" ? "white" : "black"); this.update(); this.step(); },
+  // The other side's move plays itself. After "Give up", so does the answer.
+  step() {
+    clearTimeout(this.timer);
+    if (!this.line || this.log.length >= (this.over ? 2 : 1)) return;
+    this.timer = setTimeout(() => {
+      if (screen !== "play") return; // resume() carries on
+      const m = this.c.move(split(this.moves[this.log.length]));
+      this.log.push(m);
+      this.update([m.from, m.to]);
+      this.step();
+    }, this.run ? 60 : 600);
+  },
+  async mine(from, to, promotion) {
+    const m = this.c.move({ from, to, promotion }), run = this.run;
     this.log.push(m);
-    this.update([m.from, m.to]);
-    this.turn();
-  },
-  ended() {
-    const c = this.c;
-    if (this.over) return true;
-    if (c.isCheckmate()) { const won = c.turn() !== this.color; this.over = [won ? "You won!" : "You lost", "Checkmate"]; setBar(0, c.turn() === "w" ? -1 : 1, "Checkmate"); }
-    else if (c.isStalemate()) this.over = ["It’s a draw", "No moves left"];
-    else if (c.isInsufficientMaterial()) this.over = ["It’s a draw", "Not enough pieces to win"];
-    else if (c.isThreefoldRepetition()) this.over = ["It’s a draw", "Same position three times"];
-    else if (c.isDraw()) this.over = ["It’s a draw", "50 moves without progress"];
-    if (this.over) { this.record(); if (!c.isCheckmate()) { setBar(0, null); play("end", 350); } } // checkmate already has its own sound
-    return !!this.over;
-  },
-  record() { // the last few games show up under "Check my game"
-    if (this.log.length < 2) return;
-    const g = { id: this.id, color: this.color, won: this.over[0] === "You won!", title: this.over[0], level: LEVELS[this.level].name, pgn: this.c.pgn() };
-    store.set("games", [g, ...store.get("games", []).filter((x) => x.id !== g.id)].slice(0, 5));
-  },
-  async turn() {
-    if (this.ended()) { hush(); return this.update(); }
-    if (this.c.turn() === this.color) { // quietly refresh the bar while you think
-      const r = await ask(this.c.fen(), { movetime: 350 });
-      if (r?.lines[0]) setBar(r.lines[0].cp, r.lines[0].mate);
-      return;
+    let ok = isRight(m, this.c, this.moves[1]);
+    if (!ok && this.mode === "yours") {
+      this.busy = true; this.update([from, to]);
+      ok = await this.asGood(m);
+      if (this.log.at(-1) !== m) return; // you've moved on
+      this.busy = false;
+      if (ok === null) { this.wrong = true; return this.undo(); } // paused before there was an answer: your move again
+      ok ? this.finish("solved") : (this.wrong = true);
+      this.update();
+    } else {
+      ok ? this.finish("solved") : (this.wrong = true);
+      if (run) { run.log.push(ok); if (!ok) run.lives--; }
+      this.update([from, to]);
     }
-    if (asleep()) return; // carries on when the panel is open again
-    this.busy = true; this.paint();
-    const l = LEVELS[this.level], wait = new Promise((r) => setTimeout(r, Math.max(0, board.movingUntil - performance.now())));
-    const r = await ask(this.c.fen(), l.easy ? { multipv: 8, depth: 4 } : l.elo ? { depth: l.depth, strength: { limit: true, elo: l.elo } } : { movetime: 1000, settle: UNBEATABLE });
-    const id = job;
-    await wait;
-    if (id !== job || !r?.bestmove || !this.busy || screen !== "play") return;
-    if (r.lines[0] && !l.elo && !l.easy) setBar(r.lines[0].cp, r.lines[0].mate); // a shallow look isn't worth showing: the bar is refreshed in a moment
-    const uci = l.easy ? this.easy(r) : r.bestmove;
-    const m = this.c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-    this.log.push(m);
-    this.busy = false;
-    this.update([m.from, m.to]);
-    this.turn();
+    if (run) this.timer = setTimeout(async () => {
+      if (!run.lives) return this.end("Out of lives!");
+      if (!ok) return this.undo();
+      const all = await allPuzzles();
+      if (this.run === run && !run.over) { this.deal(all); this.resume(); }
+    }, 700);
+    else if (ok && !this.c.isCheckmate()) play("end", 350); // checkmate already has its own sound
   },
-  // Easy: usually a sensible move, sometimes a poor or random one
-  easy(r) {
-    if (Math.random() < 0.18) { const all = this.c.moves({ verbose: true }); return all[Math.floor(Math.random() * all.length)].lan; }
-    const l = r.lines.filter((x) => x.pv.length);
-    return l.length ? l[Math.floor(Math.random() ** 1.6 * l.length)].pv[0] : r.bestmove;
+  // In your own games another move can be just as good as the saved one, so the engine compares them. null: it couldn't look
+  async asGood(m) {
+    const want = this.moves[1], r = await ask(m.before, { movetime: 700, multipv: 2, searchmoves: [want, m.lan] });
+    if (!r) return engineDead ? false : null;
+    const [a, b] = [want, m.lan].map((u) => r.lines.find((l) => l.pv[0] === u));
+    return !!a && !!b && winFor(m.color, a) - winFor(m.color, b) < 2; // the same line between "excellent" and "good" as in rate.js
   },
   undo() {
-    if (!this.log.length) return;
-    hush(); this.busy = false; this.over = null; this.hint = null;
-    this.c.undo(); this.log.pop();
-    if (this.c.turn() !== this.color && this.c.undo()) this.log.pop();
+    if (!this.wrong) return;
+    this.c.undo(); this.log.pop(); this.wrong = false;
     this.update();
-    this.turn();
   },
-  async help() {
-    if (!this.myTurn()) return;
-    this.hint = "wait"; this.paint();
-    const r = await ask(this.c.fen(), { movetime: 1000 });
-    if (!r?.bestmove || screen !== "play") return;
-    this.hint = toMove(this.c, r.bestmove);
-    if (r.lines[0]) setBar(r.lines[0].cp, r.lines[0].mate);
-    board.setArrows([{ sq: [this.hint.from, this.hint.to], kind: "best" }]);
-    this.paint();
+  help() { if (this.busy) return; this.undo(); if (this.myTurn()) { this.hint = true; this.update(); } },
+  quit() {
+    if (this.run) return this.end("Run over");
+    if (this.busy) return;
+    this.undo(); this.finish("gave"); this.update(); this.step();
   },
-  quit() { hush(); this.busy = false; this.over = ["You gave up", "Good try"]; play("end"); this.record(); this.update(); },
+
+  /* ---- Beat the clock */
+  solved() { return this.run.log.filter(Boolean).length; },
+  start() { // the first tap on the board
+    const r = this.run;
+    if (!r || r.on || r.over) return;
+    r.on = true;
+    let last = performance.now();
+    this.beat = setInterval(() => {
+      const now = performance.now();
+      if (!asleep()) r.left = Math.max(0, r.left - (now - last)); // it waits while you can't see the board
+      last = now;
+      r.left ? this.face() : this.end("Time’s up!");
+    }, 200);
+  },
+  end(why) { this.stop(); this.run.over = why; this.update(); play("end"); },
+  stop() { clearInterval(this.beat); clearTimeout(this.timer); },
+  face() { // only the clock itself changes, five times a second
+    const s = Math.ceil(this.run.left / 1000), t = document.querySelector("#foot time");
+    if (t) t.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    document.querySelector("#foot .ring")?.style.setProperty("--left", this.run.left / RUN);
+  },
+
   update(slide) {
-    const l = this.last();
-    board.set(mapFromFen(this.c.fen()), { last: l && [l.from, l.to], check: checkSq(this.c), slide });
+    if (screen !== "play") return; // resume() draws it when you come back
+    const l = this.log.at(-1), mark = this.wrong ? "bad" : this.over && this.log.length > 1 ? "good" : "";
+    const marks = mark ? { [l.from]: mark, [l.to]: mark } : this.hint && this.myTurn() ? { [this.moves[1].slice(0, 2)]: "hinted" } : {};
+    board.set(mapFromFen(this.c.fen()), { last: l && [l.from, l.to], check: checkSq(this.c), slide, marks });
     if (slide) playMove(l.san);
-    const gone = { w: [], b: [] };
-    this.log.forEach((m) => m.captured && gone[m.color].push((m.color === "w" ? "b" : "w") + m.captured));
-    const face = (c) => (c === this.color ? `<span class="k ${c === "w" ? "w" : "bk"}">${pieceSvg(c + "k")}</span>` : `<span class="k bot"><img src="crew/robot.webp" alt=""></span>`);
-    const strip = (c) => `${face(c)}<b>${c === this.color ? "You" : `Computer · ${LEVELS[this.level].name}`}</b><span class="lost">${gone[c].sort((a, b) => "qrbnp".indexOf(a[1]) - "qrbnp".indexOf(b[1])).map(pieceSvg).join("")}</span>`;
-    const down = board.orientation === "white" ? "w" : "b";
-    $("top").className = $("bottom").className = "strip who";
-    fill("top", strip(down === "w" ? "b" : "w"));
-    fill("bottom", strip(down));
-    this.paint();
+    this.run ? this.paintRun() : this.paint();
     keep();
   },
+  words() {
+    const t = TRICKS[this.mode], [a, b, say] = t.go, x = NAMES[this.piece], m = this.log.at(-1);
+    if (!this.line) return ["Nothing", "yet.", "Check a game first."];
+    if (this.over === "gave") return ["There", "it is.", "That was the one. Next!"];
+    if (this.wrong) return ["Not", "that.", "Nope. Hit Undo and try again."];
+    if (this.over && !this.c.isCheckmate() && this.mode === "yours") return [...t.won, explain({ before: m.before, move: m, cls: "best", best: m, last: this.log[0] })];
+    if (this.over) { const [c, d, won] = (this.c.isCheckmate() ? TRICKS.mate : t).won; return [c, d, won(x)]; }
+    if (this.busy) return [a, b, "Let me check…"];
+    return [a, b, this.hint ? `Psst. Look at your ${NAMES[this.c.get(this.moves[1].slice(0, 2)).type]}.` : say(x)];
+  },
   paint() {
-    const l = this.last(), none = !this.log.length;
-    let a = "Your turn", b = l ? `Computer: ${low(moveWords(l))}` : "You go first";
-    if (this.over) [a, b] = this.over;
-    else if (engineDead) [a, b] = ["The engine couldn’t start here", ""];
-    else if (this.c.turn() !== this.color) [a, b] = ["Computer is thinking…", ""];
-    else if (this.hint === "wait") b = "Looking for a good move…";
-    else if (this.hint) b = `Try: ${low(moveWords(this.hint))}`;
-    else if (this.c.inCheck()) b = "You’re in check";
-    const btns = this.over
-      ? `<button id="again">Play again</button><button class="go" id="mistakes" ${none ? "disabled" : ""}>See my mistakes</button>`
-      : `<button id="g-undo" ${none || (this.log.length < 2 && this.color === "b") ? "disabled" : ""}>${I.undo}Undo</button><button id="g-hint" ${this.myTurn() ? "" : "disabled"}>${I.hint}Hint</button><button id="g-quit">${I.flag}Give up</button>`;
-    fill("foot", `<div class="stack"><div class="line" data-say><b>${a}</b><small>${b}</small></div><div class="btns">${btns}</div></div>`);
+    const [a, b, say] = this.words(), size = a.length > 6 ? 112 : this.mode === "yours" ? 122 : 146; // as wide as the panel allows
+    const btns = !this.line ? `<button class="go" id="p-check">Check my game</button>`
+      : this.over ? `<button id="p-again">${I.undo}Start over</button><button class="go" id="p-next">${I.on}Next puzzle</button>`
+      : `<button id="p-undo" ${this.wrong ? "" : "disabled"}>${I.undo}Undo</button><button id="p-hint">${I.hint}Hint</button><button id="p-quit">${I.flag}Give up</button>`;
+    fill("foot", `<div class="pz"><div class="tell" data-say>${this.them ? `<span class="vs">vs ${esc(this.them)}</span>` : ""}<b class="big" style="--size:${size}">${a} <em>${b}</em></b><div class="pal"><img src="crew/puzzle-pawn.webp" alt=""><small class="${say.length > 60 ? "long" : ""}">${esc(say)}</small></div></div><div class="btns${this.line ? "" : " one"}">${btns}</div></div>`);
+  },
+  paintRun() {
+    const r = this.run, n = this.solved(), last = r.log.slice(-8);
+    const heart = (k) => `<svg viewBox="0 0 24 22" aria-hidden="true"${k < r.lives ? "" : ' class="lost"'}><path d="M12 21C-6 9 4-4 12 4.5C20-4 30 9 12 21Z"/></svg>`;
+    fill("foot", `<div class="pz clock"><div class="tell"><div class="ring"><div data-say><b>${n}</b><small>solved</small>${r.over ? `<span class="sr">${r.over}</span>` : ""}</div></div>${r.over ? `<b class="ended">${r.over}</b>` : "<time></time>"}<div class="hearts" role="img" aria-label="Lives left: ${r.lives}">${[0, 1, 2].map(heart).join("")}</div><div class="marks" role="img" aria-label="Last answers: ${last.map((ok) => (ok ? "right" : "wrong")).join(", ") || "none"}">${last.map((ok) => (ok ? `<i>${I.yes}</i>` : `<i class="no">${I.no}</i>`)).join("")}</div></div><div class="btns one">${r.over ? `<button class="go" id="p-next">${I.undo}Play again</button>` : `<button id="p-quit">${I.flag}Give up</button>`}</div></div>`);
+    this.face();
   },
 };
 
 /* ------------------------------------------------------------ 3. check a game */
-// Your chess.com games, plus the last few you played against the computer here.
+// Your chess.com games, plus any you played against the computer here before puzzles took its place.
 let was = "w";
 const mine = { name: null, games: [], more: false, state: "", form: false, show: 20 }; // state: "" | loading | nobody | offline | busy
 const FOUND = 3; // goes up when games need checking again, because we look for more than we used to
@@ -878,6 +908,7 @@ const review = {
       store.set("checked", all);
     }
     this.done = true;
+    this.keepMistakes();
     this.labels();
     show("report");
   },
@@ -944,11 +975,19 @@ const review = {
     this.drawAlt();
     this.judge();
   },
+  // "From your games" in Puzzles. The newest are first in line, and the ones you've had longest drop out
+  keepMistakes() {
+    const old = store.get("mistakes", []), name = readGame(this.pgn).getHeaders()[this.color === "w" ? "Black" : "White"];
+    const them = this.key?.startsWith("pc") ? "the computer" : name && name !== "?" ? name.slice(0, 60) : "";
+    const add = fromGame(this.moves, this.ev, this.miss).filter((line) => !old.some((o) => o.line === line)).map((line) => ({ line, them, key: this.key }));
+    if (add.length) store.set("mistakes", [...add, ...old].slice(0, 200));
+  },
   found() { return { v: FOUND, ev: this.ev, miss: this.miss, cls: this.cls, acc: this.acc, opening: this.opening }; },
   restore(r) {
     this.id = (this.id || 0) + 1; this.deep = {};
     const alt = r.alt;
     Object.assign(this, r, { moves: readGame(r.pgn).history({ verbose: true }), done: true, alt: null, link: r.link || null });
+    this.keepMistakes();
     this.fresh();
     if (r.i === undefined || !r.stepping) { this.i = r.i || 0; return show("report"); }
     this.open(r.i);
@@ -1220,8 +1259,9 @@ const review = {
 };
 
 /* ------------------------------------------------------------ screens */
-const TITLES = { home: "ChessCraft", best: "Best move", setup: "Play", play: "Play", pick: "Check my game", review: "Check my game", report: "Check my game", power: "Settings", who: "Best move", shot: "Use a picture" };
+const TITLES = { home: "ChessCraft", best: "Best move", setup: "Puzzles", play: "Puzzles", pick: "Check my game", review: "Check my game", report: "Check my game", power: "Settings", who: "Best move", shot: "Use a picture" };
 function show(s) {
+  if (s !== "play" && puzzle.run) puzzle.clear(); // leaving ends the run
   hush(); review.pause(); clearTimeout(sayTimer);
   const from = screen, keys = document.activeElement?.matches(":focus-visible");
   if (from === "pick") mine.top = $("s-pick").scrollTop || document.scrollingElement.scrollTop;
@@ -1233,12 +1273,12 @@ function show(s) {
   $("s-board").hidden = !onBoard;
   $("title").textContent = TITLES[s];
   $("back").hidden = s === "home";
-  $("gear").hidden = s !== "home";
+  $("gear").hidden = s !== "home" && s !== "setup";
   $("undo").hidden = s !== "best";
   $("flip").hidden = !onBoard;
   tip(s === "best" && !tipSeen ? "Drag a piece. Or tap one, then tap a square." : "");
   $("bar-was").hidden = true;
-  if (s === "setup") { drawSetup(); warm(); }
+  if (s === "setup") drawTricks();
   if (s === "power") drawPower();
   if (s === "who") drawWho();
   const after = ["review", "report"].includes(from);
@@ -1276,7 +1316,6 @@ addEventListener("popstate", () => { if (deep) { deep = false; $("back").click()
 function resume() {
   if (asleep()) return;
   if (screen === "best") best.update();
-  if (screen === "play" && !game.over) { hush(); game.resume(false); }
   if (screen === "review" && !review.done && !engine.busy) review.start(review.pgn, review.color, review.key, review.link);
   if (screen === "review" && review.alt?.moves.length && !review.alt.ev) review.judge();
 }
@@ -1288,15 +1327,16 @@ function drawPower() {
 function drawWho() {
   fill("whos", WHO.map((w, i) => `<button data-who="${w.id}" aria-pressed="${who === w}">${dots(7, 6 - i, 3)}<span>${w.name}</span><small>${w.elo ?? "Stockfish 19, 3600+"}</small></button>`).join(""));
 }
-function refresh() { if (screen === "best") best.paint(); if (screen === "play") game.paint(); if (screen === "review" && review.alt) review.sayAlt(); }
+function refresh() { if (screen === "best") best.paint(); if (screen === "review" && review.alt) review.sayAlt(); }
 
 const click = (id, fn) => $(id).addEventListener("click", fn);
-$("back").innerHTML = I.back; $("gear").innerHTML = I.gear + "<span>Settings</span>"; $("undo").innerHTML = I.undo + "Undo"; $("flip").innerHTML = I.flip + "Flip";
+$("back").innerHTML = I.back + `<span>${icon('<path d="M19 12H6M11.500 6l-6 6 6 6"/>')}Back</span>`; $("gear").innerHTML = I.gear + "<span>Settings</span>"; $("undo").innerHTML = I.undo + "Undo"; $("flip").innerHTML = I.flip + "Flip";
 click("back", () => {
   if (screen === "shot") { shot.n++; if (shot.ui !== "ask") return shot.draw("ask"); return show(shot.from); }
-  show(screen === "review" ? (review.done ? "report" : "pick") : screen === "report" ? "pick" : screen === "who" ? "best" : "home");
+  show(screen === "review" ? (review.done ? "report" : "pick") : screen === "report" ? "pick" : screen === "who" ? "best" : screen === "play" ? "setup" : screen === "power" ? before : "home");
 });
-click("gear", () => show("power"));
+let before = "home"; // where Settings was opened
+click("gear", () => { before = screen; show("power"); });
 // on the full page, the ChessCraft name in the top bar goes home
 click("mark", () => { if (screen !== "home") show("home"); });
 click("powers", async (e) => {
@@ -1332,24 +1372,19 @@ click("undo", () => best.undo());
 click("flip", () => {
   board.orient(board.orientation === "white" ? "black" : "white");
   if (screen === "best") best.trays();
-  if (screen === "play") game.update();
+  if (screen === "play") puzzle.update();
   keep();
 });
 const orient = board.orient.bind(board);
 board.orient = (o) => { orient(o); $("bar").classList.toggle("flip", o === "black"); };
 
 click("s-home", (e) => { const s = e.target.closest("[data-go]")?.dataset.go; if (!s) return;
-  if (s === "setup" && game.going()) { show("play"); return game.resume(); } // carry on with your game
   show(s);
 });
 click("s-setup", (e) => {
-  const b = e.target.closest("button");
-  if (b?.dataset.side) choice.color = b.dataset.side;
-  else if (b?.dataset.level) choice.level = +b.dataset.level;
-  else return;
-  drawSetup();
+  const mode = e.target.closest("[data-trick]")?.dataset.trick;
+  if (mode) puzzle.next(mode);
 });
-click("start", () => { show("play"); game.start(choice.color, choice.level); });
 click("games", (e) => {
   if (e.target.closest("#older")) return older();
   const id = e.target.closest("[data-game]")?.dataset.game, g = id && gameList().find((x) => x.id === id);
@@ -1361,12 +1396,14 @@ click("games", (e) => {
 async function forgetMe() {
   const pc = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => k.startsWith("pc")));
   store.set("checked", pc(checked()));
+  store.set("mistakes", store.get("mistakes", []).filter((o) => o.key?.startsWith("pc")));
   await store.set("me", { off: true }); // or chess.com's page would give the name right back
   await chrome.storage.local.remove("sfl.mygames");
   dropGames(); openPick();
 }
 function dropGames() { // what this page still has of them
   if (review.pgn && !review.key?.startsWith("pc")) { if (["review", "report"].includes(screen)) show("home"); review.pgn = null; }
+  if (puzzle.mode === "yours") { if (screen === "play") show("home"); puzzle.clear(); }
   Object.assign(mine, { name: null, label: "", games: [], more: false, state: "", form: false });
   if (!embed) sessionStorage.removeItem("app");
   keep();
@@ -1381,7 +1418,7 @@ $("me").addEventListener("submit", (e) => {
 });
 chrome.storage.onChanged?.addListener((c, area) => { // the panel or the full page changed something
   if (area !== "local") return;
-  for (const k of ["sfl.me", "sfl.checked", "sfl.games", "sfl.look"]) if (c[k]) saved[k] = c[k].newValue; // the panel and the full page share these
+  for (const k of ["sfl.me", "sfl.checked", "sfl.games", "sfl.look", "sfl.puzzles", "sfl.mistakes"]) if (c[k]) saved[k] = c[k].newValue; // the panel and the full page share these
   if (c["sfl.me"] && !c["sfl.me"].newValue?.name) { dropGames(); if (screen === "pick") openPick(); } // "Forget me" on another ChessCraft page
   const typing = document.activeElement === $("me-name") && $("me-name").value;
   if (c["sfl.me"] && screen === "pick" && savedName() !== mine.name && !mine.form && !mine.trying && !typing) { document.activeElement?.blur(); openPick(); }
@@ -1452,7 +1489,6 @@ for (const id of ["top", "bottom"]) {
   });
   $(id).addEventListener("input", (e) => e.target.id === "slide" && review.go(+e.target.value));
 }
-let sure = 0;
 click("foot", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
@@ -1467,15 +1503,12 @@ click("foot", (e) => {
     case "a-next": return review.reply();
     case "a-hint": return review.hint();
     case "a-back": return review.go(review.i);
-    case "g-undo": return game.undo();
-    case "g-hint": return game.help();
-    case "g-quit":
-      if (b.textContent === "Sure?" && Date.now() - sure < 4000) { sure = 0; return game.quit(); }
-      sure = Date.now(); b.textContent = "Sure?";
-      setTimeout(() => { if (b.isConnected) b.innerHTML = I.flag + "Give up"; }, 4000);
-      return;
-    case "again": return show("setup");
-    case "mistakes": { const g = game.c.pgn(), c = game.color; return review.start(g, c, "pc" + game.id + c); }
+    case "p-undo": return puzzle.undo();
+    case "p-hint": return puzzle.help();
+    case "p-quit": return puzzle.quit();
+    case "p-again": return puzzle.again();
+    case "p-next": return puzzle.next(puzzle.mode);
+    case "p-check": return show("pick");
     case "r-prev": return review.go(review.i - 1);
     case "r-next": return review.go(review.i + 1);
     case "r-play": return review.toggle();
@@ -1506,7 +1539,7 @@ async function tellPanel(msg) {
 }
 function setAwake() {
   if (!asleep()) { if (hints) shot.look(); return resume(); }
-  if (screen === "best") hush(); // a game or a check keeps going
+  if (screen === "best") hush(); // a check keeps going
 }
 // chess.com's page takes the panel away during a live game. Every ChessCraft page also asks
 // the chess.com tabs itself, so opening app.html some other way doesn't get around the pause.
@@ -1568,10 +1601,10 @@ function keep(now) {
   clearTimeout(keepTimer);
   if (!now) { keepTimer = setTimeout(() => keep(true), 150); return; }
   keepTimer = null;
-  const g = game, r = review;
+  const p = puzzle, r = review;
   const state = {
-    at: Date.now(), view: board.orientation, screen, tipSeen, altSeen, choice, best: best.s, old: best.old,
-    game: { pgn: g.c.pgn(), color: g.color, level: g.level, over: g.over, id: g.id },
+    at: Date.now(), view: board.orientation, screen, tipSeen, altSeen, best: best.s, old: best.old,
+    puzzle: p.mode ? { mode: p.mode, ...(!p.run && { line: p.line, them: p.them, over: p.over, n: p.n }) } : null, // a run on the clock starts over
     review: r.pgn ? { pgn: r.pgn, color: r.color, key: r.key, link: r.link, ...(r.done && { ...r.found(), i: r.i, stepping: screen === "review", alt: r.alt && { j: r.alt.j, moves: r.alt.moves.map((m) => m.lan) } }) } : null,
   };
   if (!embed) try { sessionStorage.setItem("app", JSON.stringify(state)); } catch {}
@@ -1583,15 +1616,12 @@ function boot(d) {
   booted = true;
   if (!d) return show("home");
   tipSeen = d.tipSeen; altSeen = !!d.altSeen;
-  if (LEVELS[d.choice?.level]) Object.assign(choice, d.choice);
   if (d.best?.map && d.best.turn) { best.s = d.best; best.old = d.old || []; }
-  if (d.game?.pgn && LEVELS[d.game.level]) {
-    const c = new Chess();
-    try { c.loadPgn(d.game.pgn); Object.assign(game, d.game, { c, log: c.history({ verbose: true }) }); } catch {}
-  }
-  if (d.screen === "play") { show("play"); game.resume(); if (d.view && d.view !== board.orientation) $("flip").click(); return; }
+  if (d.puzzle?.line && TRICKS[d.puzzle.mode]) try { puzzle.load(d.puzzle.line, d.puzzle.mode, d.puzzle.them, d.puzzle.over, d.puzzle.n); } catch {}
+  if (d.screen === "play" && ["clock", "yours"].includes(d.puzzle?.mode) && !d.puzzle.line) { show("setup"); return puzzle.next(d.puzzle.mode); }
+  if (d.screen === "play" && puzzle.line) { show("play"); puzzle.resume(); if (d.view && d.view !== board.orientation) $("flip").click(); return; }
   if (["review", "report"].includes(d.screen) && d.review) return d.review.v === FOUND ? review.restore(d.review) : review.start(d.review.pgn, d.review.color, d.review.key, d.review.link);
-  show(d.screen in TITLES && !["review", "report"].includes(d.screen) ? d.screen : "home");
+  show(d.screen in TITLES && !["play", "review", "report"].includes(d.screen) ? d.screen : "home");
   if (screen === "best" && d.view === "black") { board.orient("black"); best.trays(); }
 }
 playing = await liveNow(); $("playing").hidden = !playing; $("panel").inert = playing; setInterval(watchLive, 2000);

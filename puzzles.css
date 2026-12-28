@@ -1,0 +1,77 @@
+/* Puzzles: the six tiles, the panel with the big words and the pawn, and Beat the clock. Loaded last.
+   The rule behind the look: the board is the brightest thing on the screen, so the panel stays dark.
+   First the small layout (the chess.com panel and narrow windows), then the full page. There, --k is one
+   pixel of the design, which was drawn at 1440 x 900. */
+
+/* ------------------------------------------------------------ pick a trick */
+#tricks { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(112px, 1fr); gap: 14px; padding-bottom: 6px; }
+#tricks button { padding: 8px; border-radius: 22px; background: var(--raise); box-shadow: 0 5px 0 #110f0b; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+#tricks button > i { flex: 0 1 84px; min-height: 0; display: grid; place-items: center; font-style: normal; }
+#tricks :is(.piece, img) { width: auto; height: 100%; max-height: 84px; min-height: 0; aspect-ratio: 1; object-fit: contain; }
+#tricks button > b { font-size: 18px; line-height: 1.2; font-weight: 900; } #tricks small { font-size: 14px; color: var(--soft); }
+#tricks [data-trick=clock] { background: var(--green); color: var(--on-green); box-shadow: 0 5px 0 #c08f12; } #tricks [data-trick=clock] small { color: #3f3107; }
+.two-min { text-align: center; line-height: 1; } .two-min svg { width: 22px; height: 20px; margin: 0 2px; fill: currentColor; } .two-min b { display: block; font-size: 36px; font-weight: 900; }
+@media (max-height: 640px) { .embed #tricks button > i { flex-basis: 54px; } .embed #tricks :is(.piece, img) { max-height: 54px; } .embed .two-min b { font-size: 28px; } .embed .two-min svg { width: 17px; height: 15px; } }
+@container (max-width: 400px) { #tricks button > b { font-size: 16px; } #tricks small { font-size: 13px; } }
+
+/* ------------------------------------------------------------ the board */
+[data-screen=play] :is(#bar, #top, #bottom) { display: none; } /* who is ahead would give the answer away */
+.sq.hinted { background: #ffc83d; }
+.sq.good { background: #8fd66f; } .sq.dark.good { background: #63b84a; }
+.sq.bad { background: #ee8373; } .sq.dark.bad { background: #d9604f; }
+
+/* ------------------------------------------------------------ the panel */
+.pz { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.tell { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.vs { font-size: 15px; font-weight: 900; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.big { font-size: 32px; line-height: 1.15; font-weight: 900; letter-spacing: -.035em; } .big em { font-style: normal; color: #ffc83d; }
+.pal { position: relative; flex: 1; min-height: 60px; display: flex; align-items: center; gap: 20px; overflow: hidden; }
+.pal img { flex: none; width: 62px; height: 0; min-height: min(100%, 138px); object-fit: contain; } /* shrinks when there is little room */
+.pal small { position: relative; padding: 11px 16px; border-radius: 18px; background: #3d3a33; font-size: 17px; line-height: 1.25; font-weight: 900; } .pal small.long { font-size: 15px; }
+.pal small::before { content: ""; position: absolute; left: -7px; top: calc(50% - 9px); width: 18px; height: 18px; border-radius: 3px; background: inherit; rotate: 45deg; }
+
+.clock .tell { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-items: center; gap: 4px 16px; }
+.ring { grid-row: span 3; width: 124px; height: 124px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(closest-side, #2b2822 88.4%, #0000 88.9%), conic-gradient(#ffc83d calc(var(--left, 1) * 1turn), #3d3a33 0); }
+.ring > div { text-align: center; } .ring b { display: block; font-size: 52px; line-height: .95; font-weight: 900; } .ring small { font-size: 15px; font-weight: 900; color: var(--soft); }
+.clock :is(time, .ended) { font-size: 40px; line-height: 1.1; font-weight: 900; color: var(--soft); font-variant-numeric: tabular-nums; } .clock .ended { font-size: 25px; line-height: 44px; color: #fff; white-space: nowrap; }
+.hearts { display: flex; gap: 8px; } .hearts svg { width: 24px; height: 22px; fill: #ffc83d; } .hearts .lost { fill: #4d4940; }
+.marks { display: flex; justify-content: center; gap: 4px; width: 100%; min-height: 28px; } .marks i { flex: 0 1 28px; height: 28px; border-radius: 8px; background: #3d3a33; color: #ffc83d; display: grid; place-items: center; } .marks .no { color: #ee6f5c; }
+.marks svg.i { width: 70%; height: auto; stroke-width: 3.4; }
+
+/* ------------------------------------------------------------ the full page */
+#back span { display: none; }
+html:not(.embed) [data-screen=setup] #back { width: auto; margin: 0; padding: 0 16px; border-radius: 14px; background: var(--raise); font-size: 17px; font-weight: 800; } html:not(.embed) [data-screen=setup] #back > svg { display: none; } html:not(.embed) [data-screen=setup] #back span { display: flex; align-items: center; gap: 6px; } #back span svg.i { width: 18px; height: 18px; stroke-width: 3; }
+html:not(.embed) [data-screen=setup] header h1 { visibility: hidden; }
+@media (min-width: 1000px) {
+  html:not(.embed) #s-setup { --k: min(100vw / 1440, 100dvh / 900); flex: none; margin: auto; width: calc(1200 * var(--k)); height: calc(840 * var(--k)); padding: calc(40 * var(--k)) 0 calc(56 * var(--k)); gap: calc(36 * var(--k)); }
+  html:not(.embed) #s-setup h2 { margin: 0; font-size: calc(52 * var(--k)); line-height: 1.364; letter-spacing: 0; }
+  html:not(.embed) #tricks { grid-template: 1fr 1fr / repeat(3, minmax(0, 1fr)); gap: calc(36 * var(--k)); padding: 0; min-height: 0; }
+  html:not(.embed) #tricks button { gap: calc(12 * var(--k)); border-radius: calc(28 * var(--k)); box-shadow: 0 8px 0 #110f0b; } html:not(.embed) #tricks [data-trick=clock] { box-shadow: 0 8px 0 #c08f12; }
+  html:not(.embed) #tricks button > i { flex: none; height: calc(150 * var(--k)); } html:not(.embed) #tricks :is(.piece, img) { max-height: none; height: calc(150 * var(--k)); }
+  html:not(.embed) #tricks button > b { font-size: calc(32 * var(--k)); line-height: 1.364; } html:not(.embed) #tricks small { font-size: max(15px, 19 * var(--k)); line-height: 1.364; }
+  html:not(.embed) .two-min svg { width: calc(46 * var(--k)); height: calc(42 * var(--k)); margin: 0 calc(5 * var(--k)); } html:not(.embed) .two-min b { font-size: calc(76 * var(--k)); margin-top: calc(6 * var(--k)); }
+
+  html:not(.embed) [data-screen=play] #s-board { --k: min(var(--col) / 505, var(--b) / 792); grid-template-columns: var(--b) var(--col); column-gap: calc(34 * var(--k)); justify-content: center; padding-inline: 0; }
+  /* the stripes across the panel */
+  html:not(.embed) [data-screen=play] #s-board::before { background: linear-gradient(163deg, #0000 47.6%, #6b5030 47.7% 52.6%, #0000 52.7% 55.2%, #554430 55.3% 58%, #0000 58.1% 60.7%, #4a453b 60.8% 62%, #0000 62.1%), #2b2822; }
+  html:not(.embed) [data-screen=play] #s-board:has(.clock)::before { background: linear-gradient(163deg, #0000 57.7%, #4a3a26 57.8% 72%, #0000 72.1% 75.5%, #554f42 75.6% 76.6%, #0000 76.7%), #2b2822; }
+  html:not(.embed) [data-screen=play] #foot { grid-area: 1 / 2 / -1 / 3; margin: calc(22 * var(--k)); align-items: stretch; }
+  html:not(.embed) .pz { gap: 0; }
+  html:not(.embed) .vs { margin: calc(2 * var(--k)) 0 0 calc(10 * var(--k)); font-size: max(15px, 23 * var(--k)); line-height: 1.364; }
+  html:not(.embed) .big { margin: calc(8 * var(--k)) 0 0 calc(8 * var(--k)); font-size: calc(var(--size) * var(--k)); line-height: .9; letter-spacing: -.045em; white-space: nowrap; } html:not(.embed) .big em { display: block; }
+  html:not(.embed) .pal { display: block; overflow: visible; }
+  html:not(.embed) .pal img { position: absolute; left: calc(4 * var(--k)); bottom: calc(8 * var(--k)); width: calc(158 * var(--k)); height: auto; min-height: 0; }
+  html:not(.embed) .pal small { position: absolute; left: calc(204 * var(--k)); top: calc(112 * var(--k)); width: calc(250 * var(--k)); padding: calc(22 * var(--k)) calc(26 * var(--k)); border-radius: calc(28 * var(--k)); font-size: max(15px, 29 * var(--k)); line-height: 1.22; }
+  html:not(.embed) .pal small.long { top: calc(60 * var(--k)); font-size: max(14px, 22 * var(--k)); }
+  html:not(.embed) .pal small::before { left: calc(-13 * var(--k)); top: calc(44 * var(--k)); width: calc(34 * var(--k)); height: calc(34 * var(--k)); border-radius: 5px; } html:not(.embed) .pal small.long::before { top: calc(96 * var(--k)); }
+  html:not(.embed) .pz .btns { padding: 0; } html:not(.embed) .pz .btns button { flex: 1 1 0; flex-direction: column; height: calc(108 * var(--k)); font-size: max(15px, 21 * var(--k)); font-weight: 900; }
+  html:not(.embed) .pz .btns.one button { flex-direction: row; height: max(48px, 67 * var(--k)); }
+  html:not(.embed) .pz .btns svg.i { width: calc(23 * var(--k)); height: calc(23 * var(--k)); min-width: 18px; min-height: 18px; }
+
+  html:not(.embed) .clock .tell { display: flex; align-items: center; gap: 0; }
+  html:not(.embed) .ring { width: calc(388 * var(--k)); height: calc(388 * var(--k)); flex: none; margin-top: auto; }
+  html:not(.embed) .ring b { font-size: calc(166 * var(--k)); } html:not(.embed) .ring small { font-size: max(15px, 30 * var(--k)); }
+  html:not(.embed) .clock :is(time, .ended) { margin-top: calc(22 * var(--k)); font-size: calc(88 * var(--k)); line-height: 1.1; } html:not(.embed) .clock .ended { font-size: calc(64 * var(--k)); line-height: calc(96.8 * var(--k)); }
+  html:not(.embed) .hearts { margin-top: calc(8 * var(--k)); gap: calc(14 * var(--k)); } html:not(.embed) .hearts svg { width: calc(40 * var(--k)); height: calc(37 * var(--k)); }
+  html:not(.embed) .marks { margin: auto 0 calc(24 * var(--k)); gap: calc(9 * var(--k)); min-height: calc(44 * var(--k)); } html:not(.embed) .marks i { flex: none; width: calc(44 * var(--k)); height: calc(44 * var(--k)); border-radius: calc(12 * var(--k)); } html:not(.embed) .marks svg.i { width: 55%; }
+}

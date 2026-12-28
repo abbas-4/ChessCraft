@@ -53,7 +53,7 @@ h2 { line-height: 1.25; }
 .dots { display: flex; align-items: flex-end; gap: 3px; }
 .dots i { width: 5px; border-radius: 2px; background: #77736d; }
 .dots i.on { background: #fff; }
-#s-setup .wide, #s-pick > .wide { margin-top: auto; }
+#s-pick > .wide { margin-top: auto; }
 
 /* pick a game */
 #games { display: grid; }
@@ -76,12 +76,6 @@ textarea { display: block; width: 100%; height: 150px; resize: none; padding: 12
 .tray .piece { width: 42px; height: 42px; }
 .tray .t { font-size: 13px; line-height: 1.15; align-content: center; gap: 1px; }
 .tray .t svg.i { width: 19px; height: 19px; }
-.who { display: flex; align-items: center; gap: 10px; }
-.who .k { width: 38px; height: 38px; padding: 2px; }
-.who b { font-size: 17px; white-space: nowrap; }
-.who .lost { margin-left: auto; display: flex; overflow: hidden; background: #a9a69f; border-radius: 7px; padding: 1px 4px 1px 13px; }
-.who .lost:empty { display: none; }
-.who .lost .piece { width: 24px; height: 24px; margin-left: -9px; flex: 0 1 24px; }
 .head2 { display: flex; align-items: center; font-size: 22px; padding: 0 4px; }
 #mid { display: flex; gap: 8px; position: relative; flex: none; }
 #bar { width: 14px; height: var(--b); border-radius: 4px; background: #0b0a09; box-shadow: 0 0 0 1px #6b6761; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
@@ -130,8 +124,6 @@ textarea { display: block; width: 100%; height: 150px; resize: none; padding: 12
 .say small { display: block; font-size: 15px; color: var(--soft); }
 .say.warn b { color: var(--amber); }
 .stack { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
-.line { min-height: 30px; padding: 0 4px; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; }
-.line b { font-size: 21px; line-height: 1.3; } .line small { font-size: 15px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
 .btns { display: flex; gap: 8px; }
 .btns button { flex: 1; height: 50px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .two { font-size: 17px; line-height: 1.3; padding: 0 4px; min-height: 46px; }
@@ -140,7 +132,7 @@ textarea { display: block; width: 100%; height: 150px; resize: none; padding: 12
 #slide { width: 100%; height: 48px; margin: 0; cursor: pointer; }
 .track i { pointer-events: none; }
 
-@container (max-width: 440px) { .tool svg.i { display: none; } .tray .piece { width: 34px; height: 34px; } .say b { font-size: 18px; } .tool { padding: 0 6px; } .line small { font-size: 14px; } }
+@container (max-width: 440px) { .tool svg.i { display: none; } .tray .piece { width: 34px; height: 34px; } .say b { font-size: 18px; } .tool { padding: 0 6px; } }
 @media (max-height: 640px) { .sides button { height: 68px; } .k { width: 48px; height: 48px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @container (max-width: 375px) { .btns svg.i { display: none; } }

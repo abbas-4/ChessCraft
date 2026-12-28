@@ -1,5 +1,5 @@
 CHESSCRAFT PRIVACY POLICY
-Last updated: 27 December 2026
+Last updated: 28 December 2026
 
 ChessCraft has no servers, accounts, ads or analytics. Its developer never receives your data.
 
@@ -9,9 +9,9 @@ can also type one in. When you open "Check my game", it is sent to chess.com (ap
 connection, to get your public list of finished games. Nothing else about your account is read. As with any website, chess.com also sees your internet (IP) address. Its own privacy policy applies.
 
 YOUR GAMES
-Your username, recent games (including your opponents' usernames), games against the computer, the last board you had
-open, what the engine found, and your settings are saved in your browser on your computer. In "Check my game", press "Not you?" and then "Forget me and my games" to delete your
-username and your chess.com games. After that it is not read from the page again, unless you press "Find me
+Your username, recent games (including your opponents' usernames), your puzzle progress, any games you played against the computer in an older version, the last board you had
+open, what the engine found, your mistakes as puzzles, and your settings are saved in your browser on your computer. In "Check my game", press "Not you?" and then "Forget me and my games" to delete your
+username, your chess.com games and the puzzles made from them. After that it is not read from the page again, unless you press "Find me
 automatically". Removing the extension deletes everything.
 
 PICTURES

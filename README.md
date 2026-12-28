@@ -6,7 +6,7 @@ A Chrome extension that adds a simple chess helper to the corner of chess.com. I
 - **Check my game:** lists your chess.com games. It finds your username if you're signed in, or you can type it. Every move gets a rating, from brilliant to blunder, with why it was good or bad. See how accurate each side was, and try other moves.
 - **Use a picture:** paste a screenshot of a board from a video or book and get the best move. Or press **See my screen** and share a tab: ChessCraft follows the board there and updates the best move as pieces move.
 - **Hints:** playing a bot or a coach on chess.com? Switch on Hints and the best moves are drawn right on the game board.
-- **Play the computer:** five levels, from Easy to Unbeatable.
+- **Solve puzzles:** 4,000 real puzzles in four tricks: checkmate in 1, forks, pins and trapping the queen. Practice the moves you missed in your own games, or race the clock with three lives.
 
 It switches itself off during live games against other people on chess.com. It can't detect live games on other sites, so don't use it there: that's cheating. See [PRIVACY.txt](PRIVACY.txt) for what it reads and where it goes.
 
@@ -28,3 +28,4 @@ ChessCraft is licensed under the [GNU GPL v3](LICENSE.txt). Bundled third-party 
 - [Nunito](https://github.com/googlefonts/nunito) font: SIL Open Font License 1.1, see `fonts/LICENSE-nunito.txt`
 - Chess pieces: drawn for ChessCraft
 - Opening names: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings), public domain (CC0)
+- Puzzles: [Lichess puzzle database](https://database.lichess.org/#puzzles), public domain (CC0)

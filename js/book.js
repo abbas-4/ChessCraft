@@ -11,7 +11,7 @@ export function hash(fen) { // only the pieces and whose turn it is, so any move
 let loading = null;
 const load = () => (loading ||= fetch("assets/openings.txt").then((r) => r.text()).then((t) => {
   const all = new Map();
-  for (const l of t.split("\n")) { const [name, codes] = l.split("\t"); for (const c of codes.split(" ")) all.set(c, name); }
+  for (const l of t.split(/\r?\n/)) { const [name, codes] = l.split("\t"); for (const c of codes.split(" ")) all.set(c, name); }
   return all;
 }).catch(() => { loading = null; return new Map(); }));
 

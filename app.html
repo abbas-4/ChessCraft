@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="look.css">
 <link rel="stylesheet" href="feel.css">
 <link rel="stylesheet" href="rate.css">
+<link rel="stylesheet" href="puzzles.css">
 </head>
 <body>
 <div id="sprite" hidden></div>
@@ -33,16 +34,12 @@
     <button class="card" id="seen" hidden><span id="seen-pic"></span><span><b>Use the board you were looking at</b><small id="seen-from"></small></span></button>
     <button class="pop" data-go="best"><span class="fig"><img src="crew/wizard.webp" alt=""></span><b>Find the<br>best move</b><i class="arr"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.500 6l6 6-6 6"/></svg></i></button>
     <button class="pop" data-go="pick"><span class="fig"><img src="crew/detective.webp" alt=""></span><b>Check<br>my game</b><i class="arr"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.500 6l6 6-6 6"/></svg></i></button>
-    <button class="pop" data-go="setup"><span class="fig"><img src="crew/robot.webp" alt=""></span><b>Play the<br>computer</b><i class="arr"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.500 6l6 6-6 6"/></svg></i></button>
+    <button class="pop" data-go="setup"><span class="fig"><img src="crew/puzzle-pawn.webp" alt=""></span><b>Solve<br>puzzles</b><i class="arr"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.500 6l6 6-6 6"/></svg></i></button>
   </section>
 
   <section id="s-setup" hidden>
-    <span class="peek"><img src="crew/robot.webp" alt=""></span>
-    <h2>Pick your side</h2>
-    <div class="sides" id="sides"></div>
-    <h2>How hard?</h2>
-    <div class="levels" id="levels"></div>
-    <button class="go wide" id="start">Start</button>
+    <h2>What do you want to learn?</h2>
+    <div id="tricks"></div>
   </section>
 
   <section id="s-pick" hidden>

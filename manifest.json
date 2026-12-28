@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ChessCraft",
-  "version": "2.7.0",
-  "description": "See where your chess.com games went wrong, find the best move from a picture of a board, or play the computer.",
+  "version": "2.9.0",
+  "description": "See where your chess.com games went wrong, find the best move from a picture of a board, or solve puzzles.",
   "minimum_chrome_version": "116",
   "action": {
     "default_title": "ChessCraft",
