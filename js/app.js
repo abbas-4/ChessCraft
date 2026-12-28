@@ -71,7 +71,7 @@ let tipSeen = false, altSeen = false; // the two "you can move the pieces" tips
 let panelOpen = true;
 let playing = false; // full page only: a live game against a person is on in a chess.com tab
 let onBot = false, hints = false; // panel only: a game against a bot is on the page, and its arrows are switched on
-const asleep = () => (!panelOpen && !hints) || document.hidden || playing;
+const asleep = () => (!panelOpen && !hints && !(review.onPage && screen === "review")) || document.hidden || playing;
 
 async function ask(fen, opts, onInfo) {
   const id = ++job;
@@ -93,6 +93,7 @@ const toMove = (c, uci) => { try { return new Chess(c.fen(), { skipValidation: t
 const targets = (c, sq) => { try { return c.moves({ square: sq, verbose: true }); } catch { return []; } };
 
 const placing = (fen) => fen.split(" ")[0];
+const spot = (fen) => Object.entries(mapFromFen(fen)).sort().join(); // a position the way content.js writes it
 // The move that turns one position into another board, or the second of two moves (yours and the reply).
 function moveTo(fen, want) {
   const all = (f) => chessOf(f).moves({ verbose: true }), hit = (l) => l.find((m) => placing(m.after) === want);
@@ -101,13 +102,19 @@ function moveTo(fen, want) {
   for (const a of one) { const b = hit(all(a.after)); if (b) return b; }
 }
 
+const barWords = (cp, mate, over) => over || (mate ? `${side(mate > 0 ? "w" : "b")} can checkmate in ${Math.abs(mate)}` : mate === undefined && cp === undefined ? "Who is ahead" : scoreWords(cp, mate, "w"));
+// The bar next to chess.com's board. It's wide enough for the score too, in pawns: 1.4, M5 for checkmate in 5, 1-0 when it's over
+const pageBar = (cp, mate, over) => ({
+  w: Math.max(3, Math.min(97, winPercent(cp ?? 0, mate))), black: (mate || cp || 0) < 0, say: barWords(cp, mate, over),
+  text: over ? (mate ? (mate > 0 ? "1-0" : "0-1") : "½") : mate ? "M" + Math.abs(mate) : (Math.abs(cp ?? 0) / 100).toFixed(1),
+});
 function setBar(cp, mate, over) {
   const w = winPercent(cp ?? 0, mate), n = over ? 0 : Math.abs(mate ?? 0); // n: moves to a forced checkmate. A finished game has none left
   $("bar").classList.remove("off");
   $("bar-m").textContent = n ? "M\n" + n : "";
   $("bar-m").className = (mate < 0 ? "b" : "") + (n > 99 ? " long" : "");
   $("bar-w").style.height = Math.max(3, Math.min(97, w)) + "%";
-  $("bar").setAttribute("aria-label", over || (n ? `${side(mate > 0 ? "w" : "b")} can checkmate in ${n}` : mate === undefined && cp === undefined ? "Who is ahead" : scoreWords(cp, mate, "w")));
+  $("bar").setAttribute("aria-label", barWords(cp, mate, over));
 }
 
 const ARROWS = ["best", "second", "third"];
@@ -809,13 +816,14 @@ function realEp([map, turn, , ep]) {
 const KEY = ["brilliant", "great", "mistake", "miss", "blunder"];
 const PLAY_MS = 600, LOOK_MS = 1800; // how long a move stays up while playing, and a key moment
 const review = {
-  // key: the game's id, so what we find can be remembered
-  async start(pgn, color, key = null) {
+  // key: the game's id, so what we find can be remembered. link: its page on chess.com, "live/123"
+  async start(pgn, color, key = null, link = null) {
     const known = key && checked()[key];
-    if (known?.v === FOUND) return this.restore({ pgn, color, key, ...known, i: 0, alt: null });
-    this.pgn = pgn; this.key = key;
+    if (known?.v === FOUND) return this.restore({ pgn, color, key, link, ...known, i: 0, alt: null });
+    this.pgn = pgn; this.key = key; this.link = link;
     const moves = (this.moves = readGame(pgn).history({ verbose: true }));
     this.color = color; this.done = false; this.miss = []; this.cls = []; this.i = 0; this.alt = null;
+    this.fresh();
     const id = (this.id = (this.id || 0) + 1);
     show("review");
     board.orient(color === "w" ? "white" : "black");
@@ -870,13 +878,78 @@ const review = {
       store.set("checked", all);
     }
     this.done = true;
+    this.labels();
     show("report");
+  },
+  /* ---- chess.com's own page of this game: its board shows our ratings and arrows, and the panel leaves the board out */
+  fresh() {
+    this.looked = new Map(); this.tried = new Map();
+    this.page(false);
+    this.labels();
+  },
+  page(there) {
+    this.onPage = there;
+    $("panel").classList.toggle("coach", there);
+    tellPanel();
+  },
+  // Step the page to another move. They're counted, and the page says which was the last one it got: what it
+  // told us before that is old news, sent while ours was on its way.
+  step(msg) { tellPanel({ ...msg, n: (this.sent = (this.sent || 0) + 1) }); },
+  // a rating as chess.com's page needs it. The colours come from rate.css.
+  look(id) {
+    const i = document.body.appendChild(document.createElement("i"));
+    i.className = "r-" + id;
+    const color = getComputedStyle(i).getPropertyValue("--r");
+    i.remove();
+    return { svg: badge(id), color };
+  },
+  // the rating of every move, and who's ahead before and after each. No link: there is no such page, so forget the last one
+  labels() { this.step({ type: "labels", link: this.link, bars: this.done ? this.ev.map((e, k) => pageBar(e.cp, e.mate, k === this.moves.length && this.moves[k - 1].san.endsWith("#") && "Checkmate")) : [], to: this.moves.map((m) => m.to), cls: this.cls, looks: Object.fromEntries([...new Set(this.cls)].map((id) => [id, this.look(id)])) }); },
+  // arrows for one position, and for a move you tried its rating and who's ahead now
+  tips(fen, arrows, look = null, bar = null) { if (this.link) tellPanel({ type: "tips", at: spot(fen), shapes: arrowShapes(arrows, "white"), look, bar }); },
+  // What its board shows now. value: a move of the game, -1 for the start. map: the pieces, if it's a move you tried
+  heard(there, value, map, n) {
+    if (!this.link) return;
+    const on = screen === "review" && this.done;
+    if (there !== this.onPage) {
+      this.page(there);
+      if (on) this.alt && !there ? this.sayAlt() : this.go(this.i, this.playing ? this.to : null, this.hurry);
+    }
+    if (!this.done || n !== this.sent || (value === null && !map)) return;
+    if (map) return this.triedThere(map);
+    if (screen === "report" && this.moves[value]) this.i = value;
+    if (!on) return;
+    if (value < 0) { if (this.alt && (this.alt.j || this.alt.moves.length)) this.go(0, null, 0, true); }
+    else if (this.moves[value] && (value !== this.i || this.alt)) this.go(value, null, 0, true);
+  },
+  // You moved a piece on chess.com's board. We only get the position, so look for the move that leads to it:
+  // from what's here now, then what you tried before, then anywhere in the game, nearest first.
+  triedThere(map) {
+    if (!["review", "report"].includes(screen)) return;
+    const want = fenFromMap(map), a = this.alt, n = this.moves.length;
+    const hit = (fen) => chessOf(fen).moves({ verbose: true }).find((m) => placing(m.after) === want)?.lan;
+    if (a && placing(a.c.fen()) === want) return;
+    const lan = hit(a ? a.c.fen() : this.moves[this.i].after);
+    let line = lan ? { j: a ? a.j : this.i + 1, lans: [...(a?.moves || []).map((m) => m.lan), lan] } : this.tried.get(want);
+    if (!line) for (const j of [...Array(n + 1).keys()].sort((x, y) => Math.abs(x - this.i) - Math.abs(y - this.i))) {
+      const first = hit(j < n ? this.moves[j].before : this.moves[n - 1].after);
+      if (first) { line = { j, lans: [first] }; break; }
+    }
+    if (!line) return;
+    this.tried.set(want, line);
+    if (screen === "report") { show("review"); board.orient(this.color === "w" ? "white" : "black"); this.list(); }
+    if (line.j !== this.i && line.j !== this.i + 1) this.i = Math.max(0, line.j - 1); // where "Back to game" goes
+    this.fork(line.j);
+    this.alt.moves = line.lans.map((l) => this.alt.c.move({ from: l.slice(0, 2), to: l.slice(2, 4), promotion: l[4] }));
+    this.drawAlt();
+    this.judge();
   },
   found() { return { v: FOUND, ev: this.ev, miss: this.miss, cls: this.cls, acc: this.acc, opening: this.opening }; },
   restore(r) {
     this.id = (this.id || 0) + 1; this.deep = {};
     const alt = r.alt;
-    Object.assign(this, r, { moves: readGame(r.pgn).history({ verbose: true }), done: true, alt: null });
+    Object.assign(this, r, { moves: readGame(r.pgn).history({ verbose: true }), done: true, alt: null, link: r.link || null });
+    this.fresh();
     if (r.i === undefined || !r.stepping) { this.i = r.i || 0; return show("report"); }
     this.open(r.i);
     if (alt) try { // carry on with the moves you were trying
@@ -919,7 +992,7 @@ const review = {
   },
   queue() {
     clearTimeout(this.timer);
-    if (this.playing) this.timer = setTimeout(() => (asleep() ? this.pause() : this.go(this.i + 1, this.to, this.hurry)), this.hurry || (this.isKey(this.i) ? LOOK_MS : PLAY_MS));
+    if (this.playing) this.timer = setTimeout(() => (asleep() || !panelOpen ? this.pause() : this.go(this.i + 1, this.to, this.hurry)), this.hurry || (this.isKey(this.i) ? LOOK_MS : PLAY_MS));
   },
   // who was ahead, as a picture: white fills up from the bottom. The dots are the moves worth looking at.
   graph() {
@@ -934,7 +1007,7 @@ const review = {
     $("bottom").className = "strip track";
     fill("bottom", `${this.graph()}<input type="range" id="slide" min="0" max="${n - 1}" value="${this.i}" aria-label="Move" aria-valuetext="Move ${this.num(this.i)}">`);
   },
-  // every move with its rating (big screens only)
+  // every move with its rating (on big screens, and next to chess.com's board)
   list() {
     const one = (m, k) => (m ? `<button data-ply="${k}">${badge(this.cls[k])}<span>${m.san}</span></button>` : "<i></i>");
     let rows = "";
@@ -962,8 +1035,8 @@ const review = {
     $("top").className = "strip head2";
     fill("top", `<span>${text}</span>${btn}`);
   },
-  // to: keep playing until this move. hurry: how long each move stays up on the way
-  go(k, to = null, hurry = 0) {
+  // to: keep playing until this move. hurry: how long each move stays up on the way. heard: chess.com's board is there already
+  go(k, to = null, hurry = 0, heard = false) {
     if (!this.done) return;
     if (this.alt) { hush(); this.alt = null; $("bar-was").hidden = true; this.track(); }
     const n = this.moves.length;
@@ -974,11 +1047,14 @@ const review = {
     $("slide").value = k; $("slide").setAttribute("aria-valuetext", `Move ${this.num(k)}, ${moveWords(m)}`);
     $("bottom").querySelector(".now").style.left = (100 * k) / Math.max(1, n - 1) + "%";
     this.head(`${badge(c)}<b class="r-${c}">${rating(c).name}</b><small>Move ${this.num(k)}</small>`);
+    const arrows = slip && b ? [{ sq: [b.from, b.to], kind: "best" }] : [];
     board.set(mapFromFen(m.after), {
       last: [m.from, m.to], marks: { [m.from]: "r-" + c, [m.to]: "r-" + c }, badge: { sq: m.to, html: badge(c), cls: c },
-      arrows: slip && b ? [{ sq: [b.from, b.to], kind: "best" }] : [], check: checkSq(chessOf(m.after)), slide: [m.from, m.to],
+      arrows, check: checkSq(chessOf(m.after)), slide: [m.from, m.to],
     });
-    playMove(m.san);
+    if (this.link && !heard) this.step({ type: "ply", value: k });
+    this.tips(m.after, arrows);
+    if (!this.onPage) playMove(m.san); // chess.com's board makes its own sound
     setBar(this.ev[k + 1].cp, this.ev[k + 1].mate, m.san.endsWith("#") && "Checkmate");
     const why = explain({ before: m.before, move: m, cls: c, best: b || (e.best ? m : null), e0: { ...e, cp2: e.second?.cp, mate2: e.second?.mate }, e1: this.ev[k + 1], me, last: this.moves[k - 1] || null });
     fill("foot", `<div class="stack"><div class="told"${this.playing ? "" : " data-say"}><b>${esc(why)}</b></div><div class="btns step"><button id="r-first" aria-label="Go to the start" ${k ? "" : "disabled"}>${I.first}</button><button id="r-prev" aria-label="Back one move" ${k ? "" : "disabled"}>${I.back}</button><button id="r-play"></button><button id="r-next" aria-label="Forward one move" ${k < n - 1 ? "" : "disabled"}>${I.next}</button><button id="r-last" aria-label="Go to the end" ${k < n - 1 ? "" : "disabled"}>${I.last}</button><button class="go" id="r-key">${k < n - 1 ? "Next" : "Results"}</button></div></div>`);
@@ -1031,58 +1107,73 @@ const review = {
     this.alt = { j, c: this.at(j), moves: [], ev: null, next: null };
     $("moves").querySelector(".on")?.classList.remove("on");
   },
-  tryHere() { this.fork(this.i); this.drawAlt(); },
+  tryHere() {
+    this.fork(this.i);
+    if (this.onPage) this.step({ type: "ply", value: this.i - 1 }); // it goes back to before that move too
+    this.drawAlt();
+  },
   undoAlt() {
     hush();
     this.alt.c.undo(); this.alt.moves.pop(); this.alt.ev = this.alt.next = null;
+    if (this.onPage) this.step(this.alt.moves.length ? { type: "back" } : { type: "ply", value: this.alt.j - 1 });
     this.drawAlt(); this.judge();
   },
   over(c) {
     if (c.isCheckmate()) return { mate: c.turn() === "w" ? -1 : 1, cp: 0, text: "Checkmate!" };
     return c.isGameOver() ? { mate: null, cp: 0, text: "It’s a draw" } : null;
   },
-  // Look at the new position and the one from the game equally hard, then compare.
+  // Look at the new position, which gives the best answer to it, and then equally hard at the one from the game, to compare.
   async judge() {
-    const a = this.alt, c = a.c, how = { movetime: 1200, depth: 18, settle: true };
+    const a = this.alt, c = a.c, fen = c.fen(), how = { movetime: 1200, depth: 18, settle: true };
+    const gone = () => this.alt !== a || c.fen() !== fen; // you've moved on
     a.ev = a.next = null;
     if (!a.moves.length) { a.hint = null; this.drawAlt(); return; }
     if (asleep()) return;
+    const end = this.over(c);
+    if (!end && !this.looked.has(fen)) {
+      const r = await ask(fen, how);
+      if (!r?.lines[0] || gone()) return;
+      this.looked.set(fen, { ...r.lines[0], best: r.bestmove });
+    }
+    a.ev = end || this.looked.get(fen);
+    a.next = a.ev.best ? toMove(c, a.ev.best) : null;
+    this.sayAlt();
     const real = this.moves[a.j];
     if (real) {
       this.deep ||= {};
       const key = this.id + ":" + a.j;
       if (!this.deep[key]) {
         const x = this.at(a.j + 1), r = this.over(x) || (await ask(x.fen(), how))?.lines[0];
-        if (!r || this.alt !== a) return;
+        if (!r || gone()) return;
         this.deep[key] = r;
       }
       a.was = this.deep[key];
+      this.sayAlt();
     }
-    const end = this.over(c);
-    if (end) a.ev = end;
-    else {
-      const r = await ask(c.fen(), how);
-      if (!r?.lines[0] || this.alt !== a) return;
-      a.ev = r.lines[0]; a.next = r.bestmove && toMove(c, r.bestmove);
-    }
-    this.sayAlt();
+  },
+  // the rating of the move you just tried, from how things looked before and after it
+  rated() {
+    const a = this.alt, m = a.moves.at(-1), before = m && (a.moves.length > 1 ? this.looked.get(m.before) : this.ev[a.j]);
+    return before && a.ev ? rateGame([m], [before, a.ev], 0).cls[0] : null;
   },
   drawAlt(slide) {
     this.sayAlt();
     const a = this.alt, c = a.c, l = a.moves.at(-1);
     board.set(mapFromFen(c.fen()), { last: l && [l.from, l.to], check: checkSq(c), slide });
     if (slide) playMove(l.san);
-    this.arrowsAlt();
+    board.setArrows(this.arrowsAlt());
   },
   arrowsAlt() {
     const a = this.alt;
-    board.setArrows(a.next ? [{ sq: [a.next.from, a.next.to], kind: "best" }] : (!a.moves.length && a.hint) || []);
+    return a.next ? [{ sq: [a.next.from, a.next.to], kind: "best" }] : (!a.moves.length && a.hint) || [];
   },
   // the words and arrows only, so an answer that comes in never drops a piece you're holding
   sayAlt() {
-    this.arrowsAlt();
+    const arrows = this.arrowsAlt(), id = this.rated();
+    board.setArrows(arrows);
     const a = this.alt, c = a.c, real = this.moves[a.j], l = a.moves.at(-1), mine = (real?.color ?? chessOf(this.moves.at(-1).after).turn()) === this.color;
-    this.head(`What if? Move ${this.num(a.j)}`, "");
+    this.tips(c.fen(), arrows, id && { ...this.look(id), to: l.to }, a.ev && pageBar(a.ev.cp, a.ev.mate, a.ev.text));
+    this.head(id ? `${badge(id)}<b class="r-${id}">${rating(id).name}</b><small>What if?</small>` : `What if? Move ${this.num(a.j)}`, "");
     $("bottom").className = "strip trail";
     fill("bottom", a.moves.length ? a.moves.map((m) => `<span class="${m.color === "w" ? "w" : "bk"}">${pieceSvg(m.color + m.piece)}<b>${m.san.startsWith("O-O") ? "castle" : m.to}</b></span>`).join("") : `<em>${real ? `${real.color === this.color ? "You" : "They"} played: ${low(moveWords(real))}` : "The game ended here"}</em>`);
     $("bottom").scrollLeft = $("bottom").scrollTop = 1e6;
@@ -1110,7 +1201,7 @@ const review = {
       if (a.next) sub += `${sub ? ". " : ""}${c.turn() === this.color ? "Your best move" : "Their best answer"}: ${low(moveWords(a.next))}`;
     }
     fill("foot", `<div class="stack"><div class="two verdict ${cls}" data-say><b>${text}</b><span>${sub}</span></div><div class="btns">
-      ${a.moves.length ? `<button id="a-undo">${I.undo}Undo</button><button id="a-next" ${a.next ? "" : "disabled"}>Play it</button>` : `<button id="a-hint" ${a.hint ? "disabled" : ""}>${I.hint}Best moves</button>`}<button class="go" id="a-back">Back to game</button></div></div>`);
+      ${a.moves.length ? `<button id="a-undo">${I.undo}Undo</button>${this.onPage ? "" : `<button id="a-next" ${a.next ? "" : "disabled"}>Play it</button>`}` : `<button id="a-hint" ${a.hint ? "disabled" : ""}>${I.hint}Best moves</button>`}<button class="go" id="a-back">Back to game</button></div></div>`);
     keep();
   },
   // before you've tried anything: show the three best moves on the board
@@ -1186,7 +1277,7 @@ function resume() {
   if (asleep()) return;
   if (screen === "best") best.update();
   if (screen === "play" && !game.over) { hush(); game.resume(false); }
-  if (screen === "review" && !review.done && !engine.busy) review.start(review.pgn, review.color, review.key);
+  if (screen === "review" && !review.done && !engine.busy) review.start(review.pgn, review.color, review.key, review.link);
   if (screen === "review" && review.alt?.moves.length && !review.alt.ev) review.judge();
 }
 const dots = (n, on, step) => `<i class="dots">${Array.from({ length: n }, (_, k) => `<i class="${k <= on ? "on" : ""}" style="height:${7 + k * step}px"></i>`).join("")}</i>`;
@@ -1262,7 +1353,9 @@ click("start", () => { show("play"); game.start(choice.color, choice.level); });
 click("games", (e) => {
   if (e.target.closest("#older")) return older();
   const id = e.target.closest("[data-game]")?.dataset.game, g = id && gameList().find((x) => x.id === id);
-  if (g) review.start(g.pgn, g.color, g.id + g.color);
+  if (!g) return;
+  review.start(g.pgn, g.color, g.id + g.color, g.link);
+  if (embed && g.link) keep(true).then(() => tellPanel({ type: "open", link: g.link })); // that loads a new page, where the review goes on
 });
 // Everything that came from chess.com goes. Games against the computer stay.
 async function forgetMe() {
@@ -1407,7 +1500,7 @@ addEventListener("keydown", (e) => {
 const myTab = embed && chrome.tabs?.getCurrent ? chrome.tabs.getCurrent().catch(() => null) : null;
 async function tellPanel(msg) {
   if (!embed) return;
-  msg ||= { type: "state", title: $("title").textContent, back: !$("back").hidden, undo: !$("undo").hidden, undoOn: !$("undo").disabled, flip: !$("flip").hidden, home: screen === "home" };
+  msg ||= { type: "state", title: $("title").textContent, back: !$("back").hidden, undo: !$("undo").hidden, undoOn: !$("undo").disabled, flip: !$("flip").hidden && !(review.onPage && screen === "review"), home: screen === "home", full: screen === "home" || (review.done && ["review", "report"].includes(screen)) };
   const tab = await myTab;
   if (tab) chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 }).catch(() => {});
 }
@@ -1442,7 +1535,7 @@ document.addEventListener("visibilitychange", async () => { if (document.hidden 
 if (embed) {
   // Only from our own script in this very tab: the chess.com page itself can't send these.
   const key = new URLSearchParams(location.search).get("panel"); // chess.com could put a second copy of this page in the tab
-  const fromPanel = async ({ type, value, to, bot, hints: on }, from) => {
+  const fromPanel = async ({ type, value, to, bot, hints: on, there, map, n }, from) => {
     if (to !== key || from.frameId !== 0 || !from.tab || from.tab.id !== (await myTab)?.id) return;
     if (type === "press" && ["back", "undo", "flip", "gear"].includes(value)) $(value).click();
     else if (type === "full") {
@@ -1453,6 +1546,7 @@ if (embed) {
       });
     } else if (type === "game-over") { if (screen === "pick") openPick(); // your new game should be in the list
     } else if (type === "board") shot.saw(value);
+    else if (type === "ply") review.heard(there, value, map, n);
     else if (type === "visible") { // minimized, it goes on watching. It only stops thinking, unless the arrows need it
       const was = asleep(), moved = onBot !== bot;
       panelOpen = value; onBot = bot; hints = on;
@@ -1478,7 +1572,7 @@ function keep(now) {
   const state = {
     at: Date.now(), view: board.orientation, screen, tipSeen, altSeen, choice, best: best.s, old: best.old,
     game: { pgn: g.c.pgn(), color: g.color, level: g.level, over: g.over, id: g.id },
-    review: r.pgn ? { pgn: r.pgn, color: r.color, key: r.key, ...(r.done && { ...r.found(), i: r.i, stepping: screen === "review", alt: r.alt && { j: r.alt.j, moves: r.alt.moves.map((m) => m.lan) } }) } : null,
+    review: r.pgn ? { pgn: r.pgn, color: r.color, key: r.key, link: r.link, ...(r.done && { ...r.found(), i: r.i, stepping: screen === "review", alt: r.alt && { j: r.alt.j, moves: r.alt.moves.map((m) => m.lan) } }) } : null,
   };
   if (!embed) try { sessionStorage.setItem("app", JSON.stringify(state)); } catch {}
   return store.set("app", state);
@@ -1496,7 +1590,7 @@ function boot(d) {
     try { c.loadPgn(d.game.pgn); Object.assign(game, d.game, { c, log: c.history({ verbose: true }) }); } catch {}
   }
   if (d.screen === "play") { show("play"); game.resume(); if (d.view && d.view !== board.orientation) $("flip").click(); return; }
-  if (["review", "report"].includes(d.screen) && d.review) return d.review.v === FOUND ? review.restore(d.review) : review.start(d.review.pgn, d.review.color, d.review.key);
+  if (["review", "report"].includes(d.screen) && d.review) return d.review.v === FOUND ? review.restore(d.review) : review.start(d.review.pgn, d.review.color, d.review.key, d.review.link);
   show(d.screen in TITLES && !["review", "report"].includes(d.screen) ? d.screen : "home");
   if (screen === "best" && d.view === "black") { board.orient("black"); best.trays(); }
 }

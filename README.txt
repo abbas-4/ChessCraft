@@ -15,7 +15,8 @@ INSTALL (Chrome, Edge, Brave, Arc — any Chromium browser)
 
 THE PANEL ON CHESS.COM
 - Drag the top bar to move it, drag any edge or corner to resize it. Double-click the bar to reset it.
-- "-" shrinks it to a small moon pawn button. The arrow button on the start screen opens it full size in a tab.
+- "-" shrinks it to a small moon pawn button. The arrow button on the start screen, or in a review, opens it full
+  size in a tab.
 - Your board and your game are kept when you move between chess.com pages.
 - During a game against another person on chess.com it turns itself off, and comes back when the game is over.
   The full page pauses too. Bot games don't turn it off.
@@ -47,6 +48,11 @@ CHECK MY GAME
   The colors and signs match the ones chess.com uses: green is good, tan is a book move, red is a blunder.
 - "Start review" plays the whole game like a video, slowing down at your key moments: brilliant and great moves,
   mistakes, misses and blunders. Pause, the arrows or touching the board stop it any time.
+- On chess.com, picking a game also opens it there. Ratings and arrows are then drawn on chess.com's own board, and the
+  panel explains each move and lists them all. Step through the game on either side, the other one follows.
+- The bar left of that board shows who's winning. 1.4 is about a pawn and a half ahead, M5 is checkmate in 5 moves.
+- What if? Move a piece on chess.com's board: your move gets a rating, and the green arrow is the best answer to it.
+- Want ChessCraft's own board instead? The arrow button in the top bar opens the review full size in a tab.
 - "Next" goes to your next key moment and waits there. The outer arrows go to the start and the end of the game.
 - The results screen shows how close each side was to perfect. Tap a number to jump to those moves.
 - Move any piece to try something else: it says if that's better or worse than what was played. Keep going as long

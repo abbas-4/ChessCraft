@@ -98,6 +98,7 @@ function readGame(g, who) {
   return {
     id: String(g.uuid || g.url || `${g.end_time}-${them.username}`), pgn: t.pgn, color, result,
     them: String(them.username ?? "").slice(0, 60), when: (Number(g.end_time) || 0) * 1000, moves: t.moves,
+    link: String(g.url).match(/^https:\/\/www\.chess\.com\/game\/((?:live|daily)\/\d+)$/)?.[1] ?? null, // where it is on chess.com: "live/123"
   };
 }
 
