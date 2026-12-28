@@ -7,7 +7,7 @@ import { POWERS, DEFAULT_POWER, powerFacts } from "./power.js";
 import { movesFor, needsLines } from "./human.js";
 import { listGames, savedGames, ago } from "./account.js";
 import { readBoard } from "./vision.js";
-import { RATINGS, rating, badge, rateGame, lossAt, winFor, isSacrifice } from "./rate.js";
+import { RATINGS, rating, badge, shield, TICK, CROSS, rateGame, lossAt, winFor, isSacrifice } from "./rate.js";
 import { findOpening } from "./book.js";
 import { explain } from "./why.js";
 import { play, playMove } from "./sound.js";
@@ -32,7 +32,7 @@ const I = {
 const embed = document.documentElement.classList.contains("embed"); // running in the chess.com panel
 
 // Saved state lives in extension storage, so the panel and the full tab share it.
-const saved = await chrome.storage.local.get(["sfl.app", "sfl.power2", "sfl.games", "sfl.who", "sfl.me", "sfl.checked", "sfl.popped", "sfl.look", "sfl.puzzles", "sfl.mistakes"]);
+const saved = await chrome.storage.local.get(["sfl.app", "sfl.power2", "sfl.games", "sfl.who", "sfl.me", "sfl.checked", "sfl.popped", "sfl.look", "sfl.puzzles", "sfl.mistakes", "sfl.points"]);
 const store = {
   get: (k, d) => saved["sfl." + k] ?? d,
   set: (k, v) => { saved["sfl." + k] = v; return chrome.storage.local.set({ ["sfl." + k]: v }); },
@@ -73,7 +73,7 @@ let tipSeen = false, altSeen = false; // the two "you can move the pieces" tips
 let panelOpen = true;
 let playing = false; // full page only: a live game against a person is on in a chess.com tab
 let onBot = false, hints = false; // panel only: a game against a bot is on the page, and its arrows are switched on
-const asleep = () => (!panelOpen && !hints && !(review.onPage && screen === "review")) || document.hidden || playing;
+const asleep = () => (!panelOpen && !hints && !(review.onPage && screen === "review") && !(puzzle.onPage && screen === "play")) || document.hidden || playing;
 
 async function ask(fen, opts, onInfo) {
   const id = ++job;
@@ -374,20 +374,50 @@ function drawTricks() {
   fill("tricks", Object.entries(TRICKS).map(([id, t]) => `<button data-trick="${id}"><i>${pic[id] || pieceSvg(t.pic)}</i><b>${t.name}</b><small>${t.note}</small></button>`).join(""));
 }
 
+const BULB = shield(`<g class="ln" transform="translate(4.500 4) scale(.62)">${I.hint.replace(/<\/?svg[^>]*>/g, "")}</g>`, "Hint", "bulb");
 const RUN = 120000; // Beat the clock: two minutes
+// Runs inside chess.com's page, where its board has these controls. fens: the puzzle's position, then the one after each
+// move. It has to end up on the last one. Only what's on the board goes there, never the answer. marks: the squares to
+// colour. chess.com's board does that itself, just like in its own puzzles.
+async function setBoard(fens, moves, flipped, gentle, marks) {
+  const game = () => document.querySelector("wc-chess-board, chess-board")?.game;
+  for (let i = 0; i < 40 && !game()?.load; i++) await new Promise((r) => setTimeout(r, 100)); // the page is still loading
+  const g = game(), key = (fen) => fen.split(" ", 2).join(" "), on = (i) => key(g.getFEN()) === key(fens.at(i));
+  if (!g?.load || !/^(\/[a-z]{2,3}(-[a-z]{2,4})?)?\/analysis\/?$/i.test(location.pathname)) return false;
+  if (gentle && !fens.some((_, i) => on(i)) && !g.getFEN().startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w")) return false;
+  if (!on(-1)) {
+    if (moves.length && on(-2)) g.move({ ...moves.at(-1), animate: true });
+    else try { g.undo(); } catch {} // a wrong move that is taken back
+  }
+  if (!on(-1)) {
+    g.load({ fen: fens[0] });
+    g.setOptions({ flipped });
+    for (const m of moves) g.move(m);
+  }
+  try {
+    const color = { good: "#acce59", bad: "#ff7769", hinted: "#1baca6" };
+    g.markings.removeAll();
+    g.markings.addMany(Object.entries(marks).map(([square, k]) => ({ type: "highlight", data: { square, color: color[k], opacity: 0.5 } })));
+  } catch {} // the puzzle works without them
+  return on(-1);
+}
 const puzzle = {
   // mode: a key of TRICKS. line: the puzzle as it's written in the file. log: the moves on the board. wrong: yours wasn't the answer.
   // over: null | "solved" | "gave". busy: the engine is looking at your move. them: who you played, if it's from your own game. n: which one it is in its list.
   // run: Beat the clock only, { left, lives, log, seen, on, over }
+  // paid: your first answer has been counted. gain: the points it gave or took
+  // onPage: it's on chess.com's own board, or on its way there. there: that board is ready. puts, done: how often we set it, and the last one that finished
   c: new Chess(), log: [], moves: [], line: "", mode: "", them: "", n: 0, color: "w", wrong: false, busy: false, over: null, hint: false, run: null, timer: 0, beat: 0,
+  paid: false, gain: 0, onPage: false, there: false, gentle: false, since: 0, late: 0, puts: 0, done: 0, marks: {},
   myTurn() { return !!this.line && !this.over && !this.wrong && !this.busy && !this.run?.over && this.c.turn() === this.color; },
   load(line, mode, them = "", over = null, n = 0) {
     const p = parse(line), c = new Chess(p.fen), log = over ? p.moves.map((u) => c.move(split(u))) : [];
     clearTimeout(this.timer);
-    Object.assign(this, p, { c, log, line, mode, them, over, n, wrong: false, busy: false, hint: false });
+    Object.assign(this, p, { c, log, line, mode, them, over, n, wrong: false, busy: false, hint: false, paid: false, gain: 0 });
   },
   clear() { this.stop(); Object.assign(this, { line: "", mode: "", them: "", log: [], c: new Chess(), color: "w", over: null, wrong: false, busy: false, run: null }); },
-  async next(mode) {
+  // picked: you chose it from the tiles, so chess.com goes to its analysis board if it isn't there yet
+  async next(mode, picked = false) {
     const from = screen, all = await allPuzzles().catch(() => null);
     if (!all || screen !== from) return;
     this.clear(); this.mode = mode;
@@ -400,6 +430,7 @@ const puzzle = {
       this.load(list[n % list.length], mode, "", null, n);
     }
     if (screen !== "play") show("play");
+    if (picked || !this.onPage) this.toPage(picked);
     this.resume();
   },
   deal(all) {
@@ -415,12 +446,20 @@ const puzzle = {
       if (it) store.set("mistakes", [...all.filter((o) => o !== it), it]);
     } else if (!this.run) store.set("puzzles", { ...store.get("puzzles", {}), [this.mode]: this.n + 1 });
   },
-  again() { this.load(this.line, this.mode, this.them, null, this.n); this.resume(); },
+  // Points work like chess.com's: a puzzle above your level gives more and costs less. Only your first answer counts, and a hint halves it.
+  score(ok) {
+    if (this.run || this.paid) return;
+    const now = store.get("points", 400), gap = ((this.rating || now) - now) / 400;
+    const d = Math.max(1, Math.round((ok && this.hint ? 10 : 20) / (1 + 10 ** (ok ? -gap : gap))));
+    this.paid = true; this.gain = ok ? d : Math.max(100 - now, -d); // never under 100
+    store.set("points", now + this.gain);
+  },
+  again() { this.load(this.line, this.mode, this.them, null, this.n); this.paid = true; this.resume(); }, // you know the answer by now
   resume() { board.orient(this.color === "w" ? "white" : "black"); this.update(); this.step(); },
   // The other side's move plays itself. After "Give up", so does the answer.
   step() {
     clearTimeout(this.timer);
-    if (!this.line || this.log.length >= (this.over ? 2 : 1)) return;
+    if (!this.line || this.log.length >= (this.over ? 2 : 1) || (this.onPage && !this.there)) return;
     this.timer = setTimeout(() => {
       if (screen !== "play") return; // resume() carries on
       const m = this.c.move(split(this.moves[this.log.length]));
@@ -439,9 +478,11 @@ const puzzle = {
       if (this.log.at(-1) !== m) return; // you've moved on
       this.busy = false;
       if (ok === null) { this.wrong = true; return this.undo(); } // paused before there was an answer: your move again
+      this.score(ok);
       ok ? this.finish("solved") : (this.wrong = true);
       this.update();
     } else {
+      this.score(ok);
       ok ? this.finish("solved") : (this.wrong = true);
       if (run) { run.log.push(ok); if (!ok) run.lives--; }
       this.update([from, to]);
@@ -470,7 +511,7 @@ const puzzle = {
   quit() {
     if (this.run) return this.end("Run over");
     if (this.busy) return;
-    this.undo(); this.finish("gave"); this.update(); this.step();
+    this.undo(); this.score(false); this.finish("gave"); this.update(); this.step();
   },
 
   /* ---- Beat the clock */
@@ -499,10 +540,61 @@ const puzzle = {
     if (screen !== "play") return; // resume() draws it when you come back
     const l = this.log.at(-1), mark = this.wrong ? "bad" : this.over && this.log.length > 1 ? "good" : "";
     const marks = mark ? { [l.from]: mark, [l.to]: mark } : this.hint && this.myTurn() ? { [this.moves[1].slice(0, 2)]: "hinted" } : {};
-    board.set(mapFromFen(this.c.fen()), { last: l && [l.from, l.to], check: checkSq(this.c), slide, marks });
-    if (slide) playMove(l.san);
+    board.set(mapFromFen(this.c.fen()), { last: l && [l.from, l.to], check: checkSq(this.c), slide, marks, badge: mark && { sq: l.to, cls: mark, html: mark === "good" ? TICK : CROSS } });
+    if (slide && !this.onPage) playMove(l.san); // chess.com's board makes its own sound
     this.run ? this.paintRun() : this.paint();
+    this.marks = marks; this.mark = mark;
+    this.put();
     keep();
+  },
+
+  /* ---- in the panel: the puzzle is on chess.com's own board, and you move the pieces there */
+  // gentle: only if that board isn't being used for something else
+  toPage(go, gentle = false) {
+    if (!embed || !this.line) return;
+    this.there = false; this.gentle = gentle;
+    this.page(true);
+    this.late = setTimeout(() => this.page(false), 10000); // no board came: use ours
+    keep(true).then(() => tellPanel({ type: "puzzle", on: true, go })).then((r) => { if (r === "nobody") this.page(false); }); // that can load a new page, where it goes on
+  },
+  page(on) {
+    clearTimeout(this.late);
+    this.onPage = on;
+    if (!on) this.there = false;
+    $("panel").classList.toggle("onpage", on);
+    tellPanel();
+    if (!on) this.step();
+  },
+  leave() {
+    if (this.there) myTab.then((t) => chrome.scripting.executeScript({ target: { tabId: t.id }, world: "MAIN", func: () => document.querySelector("wc-chess-board, chess-board")?.game?.markings?.removeAll() })).catch(() => {});
+    this.page(false); tellPanel({ type: "puzzle", on: false });
+    if (this.run) this.clear();
+  },
+  async put() {
+    if (!this.there) return;
+    const id = ++this.puts, tab = await myTab;
+    const args = [[this.fen, ...this.log.map((m) => m.after)], this.log.map(({ from, to, promotion }) => (promotion ? { from, to, promotion } : { from, to })), this.color === "b", this.gentle, this.marks];
+    const ok = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func: setBoard, args }).then(([r]) => r.result, () => false);
+    if (id !== this.puts) return;
+    this.done = id; this.gentle = false;
+    if (!this.there) return;
+    ok ? tellPanel({ type: "puzzle", on: true }) : this.page(false); // on: tell us what's on it now
+  },
+  // What chess.com's board shows now. Nothing: you went to a page without that board
+  saw(g) {
+    if (screen !== "play" || !this.onPage) return;
+    if (!g) return this.page(false);
+    if (!this.there) { clearTimeout(this.late); this.there = true; this.since = Date.now(); this.put(); return this.step(); }
+    if (this.puts !== this.done) return; // we're just changing it, and ask again after that
+    const now = fenFromMap(g.map), last = this.log.at(-1), from = (fen) => chessOf(fen).moves({ verbose: true }).find((m) => placing(m.after) === now);
+    if (now === placing(this.c.fen())) return tellPanel({ type: "mark", id: g.id, look: this.mark && { svg: this.mark === "good" ? TICK : CROSS, color: this.mark === "good" ? "#6da338" : "#f0604d", to: last.to, top: true } });
+    if (this.over || this.run?.over) return; // solved: play on as you like
+    const m = from(this.c.fen());
+    if (m && this.myTurn()) { this.start(); return this.mine(m.from, m.to, m.promotion); }
+    if (this.wrong && now === placing(last.before)) return this.undo(); // you stepped back there
+    // Not your turn, or you stepped away: put it back. Anything else is a board of your own, so that one is yours, unless the page was still loading.
+    if (m || [this.fen, ...this.log.map((x) => x.after)].some((f) => placing(f) === now) || Date.now() - this.since < 4000) this.put();
+    else this.page(false);
   },
   words() {
     const t = TRICKS[this.mode], [a, b, say] = t.go, x = NAMES[this.piece], m = this.log.at(-1);
@@ -514,12 +606,19 @@ const puzzle = {
     if (this.busy) return [a, b, "Let me check…"];
     return [a, b, this.hint ? `Psst. Look at your ${NAMES[this.c.get(this.moves[1].slice(0, 2)).type]}.` : say(x)];
   },
+  // what the pawn's words are about: an icon and a word or two
+  state() {
+    if (this.over) return this.over === "gave" ? ["", CROSS, "The answer"] : ["", TICK, "Solved"];
+    if (this.wrong) return ["", CROSS, "Incorrect"];
+    return this.hint ? ["", BULB, "Hint"] : [this.color, "", `${side(this.color)} to move`];
+  },
   paint() {
-    const [a, b, say] = this.words(), size = a.length > 6 ? 112 : this.mode === "yours" ? 122 : 146; // as wide as the panel allows
+    const [cls, icon, head] = this.state(), pts = this.wrong || this.over ? this.gain : 0;
+    const [a, b, say] = this.words(), size = a.length > 6 ? 112 : 122; // as wide as the panel allows
     const btns = !this.line ? `<button class="go" id="p-check">Check my game</button>`
       : this.over ? `<button id="p-again">${I.undo}Start over</button><button class="go" id="p-next">${I.on}Next puzzle</button>`
       : `<button id="p-undo" ${this.wrong ? "" : "disabled"}>${I.undo}Undo</button><button id="p-hint">${I.hint}Hint</button><button id="p-quit">${I.flag}Give up</button>`;
-    fill("foot", `<div class="pz"><div class="tell" data-say>${this.them ? `<span class="vs">vs ${esc(this.them)}</span>` : ""}<b class="big" style="--size:${size}">${a} <em>${b}</em></b><div class="pal"><img src="crew/puzzle-pawn.webp" alt=""><small class="${say.length > 60 ? "long" : ""}">${esc(say)}</small></div></div><div class="btns${this.line ? "" : " one"}">${btns}</div></div>`);
+    fill("foot", `<div class="pz"><div class="tell" data-say>${this.line ? `<span class="vs">${this.them ? `<span>vs ${esc(this.them)}</span>` : ""}<b>Rating ${store.get("points", 400)}</b>${pts ? `<b class="${pts > 0 ? "up" : "down"}">${pts > 0 ? "+" : "−"}${Math.abs(pts)}</b>` : ""}</span>` : ""}<b class="big" style="--size:${size}">${a} <em>${b}</em></b><div class="pal"><img src="crew/puzzle-pawn.webp" alt=""><small class="${say.length > 60 ? "long" : ""}">${this.line ? `<b class="st"><i aria-hidden="true" class="${cls}">${icon}</i>${head}</b>` : ""}<span>${esc(say)}</span></small></div></div><div class="btns${this.line ? "" : " one"}">${btns}</div></div>`);
   },
   paintRun() {
     const r = this.run, n = this.solved(), last = r.log.slice(-8);
@@ -1261,7 +1360,7 @@ const review = {
 /* ------------------------------------------------------------ screens */
 const TITLES = { home: "ChessCraft", best: "Best move", setup: "Puzzles", play: "Puzzles", pick: "Check my game", review: "Check my game", report: "Check my game", power: "Settings", who: "Best move", shot: "Use a picture" };
 function show(s) {
-  if (s !== "play" && puzzle.run) puzzle.clear(); // leaving ends the run
+  if (s !== "play") puzzle.leave(); // that ends a run on the clock
   hush(); review.pause(); clearTimeout(sayTimer);
   const from = screen, keys = document.activeElement?.matches(":focus-visible");
   if (from === "pick") mine.top = $("s-pick").scrollTop || document.scrollingElement.scrollTop;
@@ -1383,7 +1482,7 @@ click("s-home", (e) => { const s = e.target.closest("[data-go]")?.dataset.go; if
 });
 click("s-setup", (e) => {
   const mode = e.target.closest("[data-trick]")?.dataset.trick;
-  if (mode) puzzle.next(mode);
+  if (mode) puzzle.next(mode, true);
 });
 click("games", (e) => {
   if (e.target.closest("#older")) return older();
@@ -1418,7 +1517,7 @@ $("me").addEventListener("submit", (e) => {
 });
 chrome.storage.onChanged?.addListener((c, area) => { // the panel or the full page changed something
   if (area !== "local") return;
-  for (const k of ["sfl.me", "sfl.checked", "sfl.games", "sfl.look", "sfl.puzzles", "sfl.mistakes"]) if (c[k]) saved[k] = c[k].newValue; // the panel and the full page share these
+  for (const k of ["sfl.me", "sfl.checked", "sfl.games", "sfl.look", "sfl.puzzles", "sfl.mistakes", "sfl.points"]) if (c[k]) saved[k] = c[k].newValue; // the panel and the full page share these
   if (c["sfl.me"] && !c["sfl.me"].newValue?.name) { dropGames(); if (screen === "pick") openPick(); } // "Forget me" on another ChessCraft page
   const typing = document.activeElement === $("me-name") && $("me-name").value;
   if (c["sfl.me"] && screen === "pick" && savedName() !== mine.name && !mine.form && !mine.trying && !typing) { document.activeElement?.blur(); openPick(); }
@@ -1533,9 +1632,9 @@ addEventListener("keydown", (e) => {
 const myTab = embed && chrome.tabs?.getCurrent ? chrome.tabs.getCurrent().catch(() => null) : null;
 async function tellPanel(msg) {
   if (!embed) return;
-  msg ||= { type: "state", title: $("title").textContent, back: !$("back").hidden, undo: !$("undo").hidden, undoOn: !$("undo").disabled, flip: !$("flip").hidden && !(review.onPage && screen === "review"), home: screen === "home", full: screen === "home" || (review.done && ["review", "report"].includes(screen)) };
+  msg ||= { type: "state", title: $("title").textContent, back: !$("back").hidden, undo: !$("undo").hidden, undoOn: !$("undo").disabled, flip: !$("flip").hidden && !(review.onPage && screen === "review") && !(puzzle.onPage && screen === "play"), home: screen === "home", full: screen === "home" || (review.done && ["review", "report"].includes(screen)) };
   const tab = await myTab;
-  if (tab) chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 }).catch(() => {});
+  if (tab) return chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 }).catch((e) => (/Receiving end/.test(e) ? "nobody" : null));
 }
 function setAwake() {
   if (!asleep()) { if (hints) shot.look(); return resume(); }
@@ -1578,7 +1677,7 @@ if (embed) {
         tellPanel({ type: "popped-out" });
       });
     } else if (type === "game-over") { if (screen === "pick") openPick(); // your new game should be in the list
-    } else if (type === "board") shot.saw(value);
+    } else if (type === "board") screen === "play" ? puzzle.saw(value) : value && shot.saw(value);
     else if (type === "ply") review.heard(there, value, map, n);
     else if (type === "visible") { // minimized, it goes on watching. It only stops thinking, unless the arrows need it
       const was = asleep(), moved = onBot !== bot;
@@ -1604,7 +1703,7 @@ function keep(now) {
   const p = puzzle, r = review;
   const state = {
     at: Date.now(), view: board.orientation, screen, tipSeen, altSeen, best: best.s, old: best.old,
-    puzzle: p.mode ? { mode: p.mode, ...(!p.run && { line: p.line, them: p.them, over: p.over, n: p.n }) } : null, // a run on the clock starts over
+    puzzle: p.mode ? { mode: p.mode, ...(!p.run && { line: p.line, them: p.them, over: p.over, n: p.n, paid: p.paid, gain: p.gain }) } : null, // a run on the clock starts over
     review: r.pgn ? { pgn: r.pgn, color: r.color, key: r.key, link: r.link, ...(r.done && { ...r.found(), i: r.i, stepping: screen === "review", alt: r.alt && { j: r.alt.j, moves: r.alt.moves.map((m) => m.lan) } }) } : null,
   };
   if (!embed) try { sessionStorage.setItem("app", JSON.stringify(state)); } catch {}
@@ -1617,9 +1716,9 @@ function boot(d) {
   if (!d) return show("home");
   tipSeen = d.tipSeen; altSeen = !!d.altSeen;
   if (d.best?.map && d.best.turn) { best.s = d.best; best.old = d.old || []; }
-  if (d.puzzle?.line && TRICKS[d.puzzle.mode]) try { puzzle.load(d.puzzle.line, d.puzzle.mode, d.puzzle.them, d.puzzle.over, d.puzzle.n); } catch {}
+  if (d.puzzle?.line && TRICKS[d.puzzle.mode]) try { puzzle.load(d.puzzle.line, d.puzzle.mode, d.puzzle.them, d.puzzle.over, d.puzzle.n); puzzle.paid = !!d.puzzle.paid; puzzle.gain = d.puzzle.gain || 0; } catch {}
   if (d.screen === "play" && ["clock", "yours"].includes(d.puzzle?.mode) && !d.puzzle.line) { show("setup"); return puzzle.next(d.puzzle.mode); }
-  if (d.screen === "play" && puzzle.line) { show("play"); puzzle.resume(); if (d.view && d.view !== board.orientation) $("flip").click(); return; }
+  if (d.screen === "play" && puzzle.line) { show("play"); puzzle.toPage(false, true); puzzle.resume(); if (d.view && d.view !== board.orientation) $("flip").click(); return; }
   if (["review", "report"].includes(d.screen) && d.review) return d.review.v === FOUND ? review.restore(d.review) : review.start(d.review.pgn, d.review.color, d.review.key, d.review.link);
   show(d.screen in TITLES && !["play", "review", "report"].includes(d.screen) ? d.screen : "home");
   if (screen === "best" && d.view === "black") { board.orient("black"); best.trays(); }

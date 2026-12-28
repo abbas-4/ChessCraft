@@ -32,9 +32,10 @@ const DRAWN = {
   forced: '<path class="ln" d="M6.800 11.800h9.600M12.600 7.800l4 4-4 4"/>', // an arrow
   miss: '<path class="ln" d="M8.300 8.100l7.400 7.400M15.700 8.100l-7.400 7.400"/>', // a cross
 };
-export function badge(id) {
-  const inside = SIGNS[id] ? `<text x="12" y="17" text-anchor="middle">${SIGNS[id]}</text>` : DRAWN[id];
-  return `<svg class="rate r-${id}" viewBox="0 0 24 24" role="img" aria-label="${BY[id].name}"><path d="M12 .800L21.500 3.500V12C21.500 17.800 17.500 21.500 12 23.400C6.500 21.500 2.500 17.800 2.500 12V3.500Z"/>${inside}</svg>`;
+export const badge = (id) => shield(SIGNS[id] ? `<text x="12" y="17" text-anchor="middle">${SIGNS[id]}</text>` : DRAWN[id], BY[id].name, "r-" + id);
+export const TICK = shield(DRAWN.good, "Correct", "yes"), CROSS = shield(DRAWN.miss, "Incorrect", "no"); // for puzzles
+export function shield(inside, name, cls) {
+  return `<svg class="rate ${cls}" viewBox="0 0 24 24" role="img" aria-label="${name}"><path d="M12 .800L21.500 3.500V12C21.500 17.800 17.500 21.500 12 23.400C6.500 21.500 2.500 17.800 2.500 12V3.500Z"/>${inside}</svg>`;
 }
 
 export const winFor = (c, e) => { const w = winPercent(e.cp ?? 0, e.mate); return c === "w" ? w : 100 - w; };

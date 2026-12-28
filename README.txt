@@ -72,12 +72,19 @@ USE A PICTURE (the "Use a picture" button in Find the best move, and under your 
 - Have the moves as text? "I have the moves as text" takes a game (PGN) or a position (FEN).
 
 SOLVE PUZZLES
+- In the panel on chess.com, the puzzle is set up on chess.com's own analysis board. Move the pieces there and the panel
+  says if you got it. Picking a puzzle opens that board if you're on another page, and replaces what was on it.
+  chess.com's own analysis is switched off meanwhile, because it shows the answer, and back on when you leave Puzzles.
+  Press New on chess.com to get that board back: the puzzle then moves into the panel.
+- The full page has its own board, so nothing happens on chess.com.
 - Checkmate in 1, Fork, Pin and Trap the queen: 1000 puzzles each, from real games, easiest first. The other side
   moves, then you find the move. One right move solves it, and any checkmate counts.
 - From your games: the mistakes ChessCraft found when you used Check my game, newest first. Find what you missed. The
   last 200 are kept. A move that is just as good as the best one counts too.
-- Beat the clock: two minutes and three lives, a mix of all four, harder as you go. The clock starts when you touch
-  the board, and waits while the board is hidden.
+- Beat the clock: two minutes and three lives, a mix of all four, harder as you go. The clock starts when you
+  start moving, and waits while the board is hidden.
+- Your rating goes up when your first answer is right and down when it isn't: more for a hard puzzle, less for an easy
+  one, and half with a hint. It starts at 400. Beat the clock doesn't change it. It's ChessCraft's own, not your chess.com rating.
 - Hint shows which piece to move. Undo takes back a wrong move. Give up plays the answer.
 
 SETTINGS (on the start screen)

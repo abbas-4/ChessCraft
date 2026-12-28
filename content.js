@@ -4,8 +4,10 @@
 // is going on, your username if you're signed in, to list your games, on the pages
 // for playing a bot or a coach, only once you ask for it, where the pieces stand,
 // and, on the page of a finished game you're checking, which move it shows and where
-// the pieces stand. It can draw over those boards. The one thing it does to the page
-// itself is step through the moves of that finished game. It never moves a piece.
+// the pieces stand. It can draw over those boards. It does two things to the page itself:
+// step through the moves of that finished game, and, when you pick a puzzle, put it on the
+// analysis board (with chess.com's own engine off, as that shows the answer). It never
+// moves a piece in a game.
 (() => {
   const TAG = "chesscraft-panel";
   // Left over from before an extension update. That old copy still runs, so tell it
@@ -147,6 +149,10 @@
   let board = null, soon = 0;       // the board we're looking at
   let seen = { id: 0, what: "" };   // what we last told the panel
   let arrows = null;                // the panel's answer: { id: which board it's about, turn, shapes }
+  let puzzling = null;              // the panel has a puzzle on the analysis board. null: it hasn't said yet
+  let mark = null;                  // a tick or a cross for that puzzle: { id: which board it's about, look }
+  let engineOff = false;            // we switched chess.com's engine off
+  const onAnalysis = () => /^\/analysis\/?$/.test(location.pathname.replace(LANG, ""));
   const eyes = new MutationObserver(() => { soon ||= setTimeout(() => { soon = 0; look(); }, 40); }); // a move changes several things at once: wait for all of them
 
   // chess.com writes every piece as <div class="piece wk square-51">: White's king on column 5, row 1.
@@ -165,7 +171,8 @@
     return Object.keys(map).length ? { map, turn, white: board.classList.contains("flipped") ? "top" : "bottom" } : null;
   }
   function look() {
-    const el = watching && bot && !paused ? boardOn() : null;
+    if (puzzling && !onAnalysis()) { puzzling = false; post({ type: "board", value: null }); }
+    const el = ((watching && bot) || puzzling) && !paused ? boardOn() : null;
     if (el !== board) {
       eyes.disconnect();
       board = el;
@@ -177,6 +184,7 @@
       post({ type: "board", value: { ...now, id: seen.id } });
     }
     drawArrows();
+    drawLabel();
   }
   // Only on your own turn (your side is at the bottom), and only while the board is still the one they're about.
   function drawArrows() {
@@ -192,10 +200,18 @@
     }));
     follow();
   }
+  // chess.com's engine would show the answer. chess.com remembers how that switch is left, so turn it back on afterwards.
+  function quiet() {
+    const s = onAnalysis() && document.querySelector("input#analysis[type=checkbox]"), on = frame ? puzzling : false;
+    if (!s || on === null || on === engineOff || (on && !s.checked)) return;
+    if (s.checked === on) s.click();
+    engineOff = on;
+    chrome.storage.local.set({ engineOff });
+  }
   let following = 0;
   function follow() { // the board can move under them: scrolling, or a window that changes size
     cancelAnimationFrame(following);
-    const on = [[drawing, board || reviewed], [label, reviewed], [score, reviewed]].filter(([e, b]) => b && !e.hasAttribute("hidden"));
+    const on = [[drawing, board || reviewed], [label, reviewed || board], [score, reviewed]].filter(([e, b]) => b && !e.hasAttribute("hidden"));
     if (!on.length) return;
     for (const [e, b] of on) {
       const r = b.getBoundingClientRect(), w = Math.max(16, Math.min(30, r.left - 10)); // w: the bar's width, less on a narrow page
@@ -216,6 +232,7 @@
   let shown;                  // the move it shows, -1 for the start, or the position if it's a move you tried. undefined: the panel doesn't know yet
   let want = null;            // a move the panel went to, not picked in the list yet
   let asked = null, forget = 0; // the one we just picked: the panel knows about that already
+  let owed = false;           // we kept quiet about a move meanwhile, and it wasn't that one
   let heard = 0;              // the panel's last step: it counts them, to know what we said before we got it
   let later = 0;
   const steps = new MutationObserver(() => { later ||= setTimeout(() => { later = 0; showLabel(); }, 40); });
@@ -241,7 +258,11 @@
       if (want !== null && want !== moveOnBoard()) {
         asked = want;
         clearTimeout(forget);
-        forget = setTimeout(() => { asked = null; }, 300);
+        forget = setTimeout(() => {
+          asked = null;
+          if (owed && reviewed) post({ type: "ply", there: true, n: heard, value: shown }); // you picked it, so tell the panel after all
+          owed = false;
+        }, 300);
         (want < 0 ? stepButton("start") : moveInList(want))?.click();
         want = null;
         if (shown !== undefined) return; // the page is still changing: steps tells us when it's done
@@ -252,6 +273,7 @@
       if (now !== undefined && now !== shown) {
         const news = shown !== undefined && (asked === null || k === null); // we never ask for a move you tried
         if (news || shown === undefined) post({ type: "ply", there: true, n: heard, value: news ? k : null, map: news && k === null ? map : null });
+        owed = asked !== null && k !== null && now !== asked;
         shown = now;
         if (now === asked) asked = null;
       }
@@ -273,15 +295,15 @@
     follow();
   }
   function drawLabel() {
-    const known = reviewed && labels.looks[labels.cls[shown]], look = known ? { ...known, to: labels.to[shown] } : tip()?.look;
+    const known = reviewed && labels.looks[labels.cls[shown]], look = known ? { ...known, to: labels.to[shown] } : board && mark?.id === seen.id ? mark.look : tip()?.look;
     label.toggleAttribute("hidden", !look);
     if (!look) { label.dataset.what = ""; return; }
-    const sq = look.to, up = !reviewed.classList.contains("flipped"), what = [shown, up, look.svg].join();
+    const sq = look.to, up = !(reviewed || board).classList.contains("flipped"), what = [shown, up, look.svg].join();
     if (label.dataset.what !== what) { // drawing the same one again would replay its little pop
       label.dataset.what = what;
       label.innerHTML = look.svg;
       const x = sq.charCodeAt(0) - 97, y = 8 - sq[1], size = 5.25; // in % of the board; a square is 12.5
-      Object.assign(label.firstChild.style, { left: ((up ? x : 7 - x) + 1) * 12.5 - size * 0.8 + "%", top: ((up ? y : 7 - y) + 1) * 12.5 - size * 0.8 + "%", width: size + "%", height: size + "%" });
+      Object.assign(label.firstChild.style, { left: ((up ? x : 7 - x) + 1) * 12.5 - size * 0.8 + "%", top: ((up ? y : 7 - y) + !look.top) * 12.5 - size * (look.top ? 0.4 : 0.8) + "%", width: size + "%", height: size + "%" });
       label.style.setProperty("--r", look.color);
     }
     follow();
@@ -335,7 +357,7 @@
     frame.title = "ChessCraft";
     q(".body").append(frame);
   }
-  function unmount() { frame?.remove(); frame = arrows = labels = tips = want = null; watching = false; look(); showLabel(); }
+  function unmount() { frame?.remove(); frame = arrows = labels = tips = want = puzzling = null; watching = false; look(); showLabel(); }
   const tellVisible = () => post({ type: "visible", value: !win.hidden, bot, hints: state.hints && bot && !paused });
 
   function render() {
@@ -435,10 +457,18 @@
     } else if (m.type === "arrows") {
       arrows = m;
       drawArrows();
+    } else if (m.type === "puzzle") {
+      if (m.go && !onAnalysis()) { puzzling = null; return location.assign("/analysis"); } // the panel starts again there, with this puzzle
+      puzzling = m.on;
+      if (m.on) seen.what = ""; // so it's told again
+      look(); quiet();
+    } else if (m.type === "mark") {
+      mark = m;
+      drawLabel();
     } else if (m.type === "open") { // a finished game you picked. Straight to its moves: chess.com's own review is limited
       if (/^(live|daily)\/\d+$/.test(m.link) && !onPageOf(m.link)) location.assign(pageOf(m.link) + "analysis");
     } else if (m.type === "labels") {
-      labels = m.link ? m : null; tips = want = null; shown = undefined;
+      labels = m.link ? m : null; tips = want = null; shown = undefined; owed = false;
       showLabel();
     } else if (m.type === "ply") {
       want = m.value;
@@ -476,13 +506,15 @@
       paused = now; bot = here;
       render();
     } else { // chess.com can swap the whole board for a new one
-      if (watching) look();
+      if (watching || puzzling) look();
+      quiet();
       if (labels) showLabel();
     }
   }, 500); };
 
-  const loaded = chrome.storage.local.get("panel").then(({ panel }) => {
+  const loaded = chrome.storage.local.get(["panel", "engineOff"]).then(({ panel, engineOff: off }) => {
     state = { ...DEFAULT, ...panel };
+    engineOff = !!off;
     paused = liveGame(); bot = botGame();
     document.getElementById(TAG)?.remove(); // another copy that started at the same moment
     document.documentElement.append(host);

@@ -16,18 +16,21 @@
 
 /* ------------------------------------------------------------ the board */
 [data-screen=play] :is(#bar, #top, #bottom) { display: none; } /* who is ahead would give the answer away */
-.sq.hinted { background: #ffc83d; }
-.sq.good { background: #8fd66f; } .sq.dark.good { background: #63b84a; }
-.sq.bad { background: #ee8373; } .sq.dark.bad { background: #d9604f; }
+/* the colours chess.com uses in its puzzles, as a tint, with a shield on the corner */
+.sq:is(.good, .bad, .hinted) { background: color-mix(in srgb, var(--m) 55%, var(--light)); } .sq.dark:is(.good, .bad, .hinted) { background: color-mix(in srgb, var(--m) 55%, var(--dark)); }
+.good { --m: #acce59; } .bad { --m: #ff7769; } .hinted { --m: #1baca6; }
+.rate.yes { --r: #6da338; } .rate.no { --r: #f0604d; } .rate.bulb { --r: #14918c; } .rate.bulb g path { fill: none; stroke: #fff; stroke-width: 2.7; }
 
 /* ------------------------------------------------------------ the panel */
 .pz { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .tell { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.vs { font-size: 15px; font-weight: 900; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vs { display: flex; gap: 10px; font-size: 15px; font-weight: 900; color: var(--soft); white-space: nowrap; } .vs span { overflow: hidden; text-overflow: ellipsis; } .vs b { font-weight: 900; } .up { color: #8fd05a; } .down { color: #ff8a7d; }
 .big { font-size: 32px; line-height: 1.15; font-weight: 900; letter-spacing: -.035em; } .big em { font-style: normal; color: #ffc83d; }
 .pal { position: relative; flex: 1; min-height: 60px; display: flex; align-items: center; gap: 20px; overflow: hidden; }
 .pal img { flex: none; width: 62px; height: 0; min-height: min(100%, 138px); object-fit: contain; } /* shrinks when there is little room */
 .pal small { position: relative; padding: 11px 16px; border-radius: 18px; background: #3d3a33; font-size: 17px; line-height: 1.25; font-weight: 900; } .pal small.long { font-size: 15px; }
+.st { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; white-space: nowrap; } .st i { flex: none; display: grid; place-items: center; width: 1.15em; height: 1.15em; } .st .rate { width: 1.3em; height: 1.3em; }
+.st :is(.w, .b) { border-radius: 4px; background: #fff; box-shadow: inset 0 0 0 1.5px #8b867b; } .st .b { background: #2b2822; }
 .pal small::before { content: ""; position: absolute; left: -7px; top: calc(50% - 9px); width: 18px; height: 18px; border-radius: 3px; background: inherit; rotate: 45deg; }
 
 .clock .tell { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; justify-items: center; gap: 4px 16px; }
@@ -62,6 +65,7 @@ html:not(.embed) [data-screen=setup] header h1 { visibility: hidden; }
   html:not(.embed) .pal { display: block; overflow: visible; }
   html:not(.embed) .pal img { position: absolute; left: calc(4 * var(--k)); bottom: calc(8 * var(--k)); width: calc(158 * var(--k)); height: auto; min-height: 0; }
   html:not(.embed) .pal small { position: absolute; left: calc(204 * var(--k)); top: calc(112 * var(--k)); width: calc(250 * var(--k)); padding: calc(22 * var(--k)) calc(26 * var(--k)); border-radius: calc(28 * var(--k)); font-size: max(15px, 29 * var(--k)); line-height: 1.22; }
+  html:not(.embed) .st { font-size: max(13px, .78em); margin-bottom: calc(6 * var(--k)); }
   html:not(.embed) .pal small.long { top: calc(60 * var(--k)); font-size: max(14px, 22 * var(--k)); }
   html:not(.embed) .pal small::before { left: calc(-13 * var(--k)); top: calc(44 * var(--k)); width: calc(34 * var(--k)); height: calc(34 * var(--k)); border-radius: 5px; } html:not(.embed) .pal small.long::before { top: calc(96 * var(--k)); }
   html:not(.embed) .pz .btns { padding: 0; } html:not(.embed) .pz .btns button { flex: 1 1 0; flex-direction: column; height: calc(108 * var(--k)); font-size: max(15px, 21 * var(--k)); font-weight: 900; }
@@ -75,3 +79,17 @@ html:not(.embed) [data-screen=setup] header h1 { visibility: hidden; }
   html:not(.embed) .hearts { margin-top: calc(8 * var(--k)); gap: calc(14 * var(--k)); } html:not(.embed) .hearts svg { width: calc(40 * var(--k)); height: calc(37 * var(--k)); }
   html:not(.embed) .marks { margin: auto 0 calc(24 * var(--k)); gap: calc(9 * var(--k)); min-height: calc(44 * var(--k)); } html:not(.embed) .marks i { flex: none; width: calc(44 * var(--k)); height: calc(44 * var(--k)); border-radius: calc(12 * var(--k)); } html:not(.embed) .marks svg.i { width: 55%; }
 }
+
+/* ------------------------------------------------------------ the puzzle is on chess.com's own board: the panel is all words and pawn */
+.onpage[data-screen=play] #mid { display: none; }
+.onpage[data-screen=play] #s-board { width: min(100%, 520px); }
+.onpage[data-screen=play] .big { font-size: 54px; line-height: 1; } .onpage[data-screen=play] .vs { font-size: 18px; margin-bottom: -22px; }
+/* next to chess.com's board it looks like chess.com: a white bubble, green to go on, red to take back */
+.onpage[data-screen=play] .pal small { background: #fff; color: #312e2b; } .onpage[data-screen=play] .pal small span { font-weight: 700; }
+.onpage[data-screen=play] .btns .go { background: #5f9c3c; color: #fff; box-shadow: 0 4px 0 #44742a; font-size: 19px; } .onpage[data-screen=play] #p-undo:enabled { background: #d9362c; color: #fff; box-shadow: 0 4px 0 #a1241c; }
+.onpage[data-screen=play] .tell { flex: 0 1 auto; margin: auto 0; gap: 28px; } .onpage[data-screen=play] .pal { flex: 0 1 270px; }
+.onpage[data-screen=play] .pal img { width: 118px; height: auto; min-height: 0; max-height: 100%; } .onpage[data-screen=play] .pal small { font-size: 21px; padding: 16px 20px; border-radius: 22px; } .onpage[data-screen=play] .pal small.long { font-size: 17px; }
+.onpage[data-screen=play] .clock .tell { display: flex; align-items: center; gap: 14px; }
+.onpage[data-screen=play] .ring { width: 230px; height: 230px; } .onpage[data-screen=play] .ring b { font-size: 100px; } .onpage[data-screen=play] .ring small { font-size: 20px; }
+.onpage[data-screen=play] .clock time { font-size: 58px; } .onpage[data-screen=play] .clock .ended { font-size: 38px; line-height: 64px; } .onpage[data-screen=play] .hearts svg { width: 34px; height: 31px; }
+@container (max-width: 400px) { .onpage[data-screen=play] .pal { gap: 16px; } .onpage[data-screen=play] .pal img { width: 92px; } .onpage[data-screen=play] .pal small { font-size: 17px; padding: 14px 16px; } .onpage[data-screen=play] .pal small.long { font-size: 15px; } }

@@ -9,7 +9,7 @@ can also type one in. When you open "Check my game", it is sent to chess.com (ap
 connection, to get your public list of finished games. Nothing else about your account is read. As with any website, chess.com also sees your internet (IP) address. Its own privacy policy applies.
 
 YOUR GAMES
-Your username, recent games (including your opponents' usernames), your puzzle progress, any games you played against the computer in an older version, the last board you had
+Your username, recent games (including your opponents' usernames), your puzzle progress and rating, any games you played against the computer in an older version, the last board you had
 open, what the engine found, your mistakes as puzzles, and your settings are saved in your browser on your computer. In "Check my game", press "Not you?" and then "Forget me and my games" to delete your
 username, your chess.com games and the puzzles made from them. After that it is not read from the page again, unless you press "Find me
 automatically". Removing the extension deletes everything.
@@ -25,7 +25,9 @@ The extension checks whether a game seems to be in progress, so that it can paus
 username as described above. On the pages for playing a bot or a coach, and only while you have "Hints" or "See my
 screen" on, it also reads where the pieces stand, to show the best moves. When you pick one of your finished games in
 "Check my game", it opens that game's page on chess.com, reads which move is shown there and where the pieces stand, and
-steps through its moves, so that both show the same one. What it reads stays on your computer. It does not read your messages or
+steps through its moves, so that both show the same one. When you pick a puzzle in the panel, it opens chess.com's analysis
+board, sets the puzzle up there, reads where the pieces stand to see your move, and switches chess.com's own analysis off
+until you leave the puzzles. What it reads stays on your computer. It does not read your messages or
 your password.
 
 We do not sell or share your data, use it for ads or credit decisions, or let people read it. Our use of data follows
