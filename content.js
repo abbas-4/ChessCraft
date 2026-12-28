@@ -1,8 +1,9 @@
 // ChessCraft panel for chess.com: a small window in the corner you can move,
 // resize or minimize. It switches itself off while a game against another
-// person is in progress. It reads two things from the page: whether such a game
-// is going on, and your username if you're signed in, to list your games. It never
-// reads the board or the moves, and it never sends the page anything.
+// person is in progress. It reads three things from the page: whether such a game
+// is going on, your username if you're signed in, to list your games, and, only on
+// the pages for playing a bot or a coach and only once you ask for it, where the
+// pieces stand. It can draw arrows over that board, but never sends the page anything.
 (() => {
   const TAG = "chesscraft-panel";
   // Left over from before an extension update. That old copy still runs, so tell it
@@ -13,9 +14,10 @@
 
   const ORIGIN = chrome.runtime.getURL("").replace(/\/$/, "");
   const GAP = 16, MIN_W = 340, MIN_H = 560;
-  const DEFAULT = { open: true, right: GAP, bottom: GAP, w: 440, h: 724 };
+  const DEFAULT = { open: true, right: GAP, bottom: GAP, w: 440, h: 724, hints: false };
   let state = { ...DEFAULT };
   let paused = false;
+  let bot = false; // there's a board against a bot or a coach on this page
   let frame = null, key = "";
   let gameOver = false; // a game just ended and the panel hasn't been told yet
 
@@ -28,6 +30,7 @@
   // Text as shapes (letters.js), with the words still there for screen readers.
   const word = (t, size, weight) => chesscraftWord(t, size, weight)?.svg ?? t;
   const WHY = ["Paused during your game", "Comes back when it’s over."];
+  const hintSwitch = (cls) => `<button class="hints ${cls}" data-do="hints" role="switch" aria-checked="false" aria-label="Hints: show the best moves on the game board" title="Show the best moves on the game board" hidden>${word("Hints", 14, 900)}<i></i></button>`;
   root.innerHTML = `
     <style>
       :host { all: initial; }
@@ -71,6 +74,18 @@
       .pill:hover { background: #3d3a33; --cut: #3d3a33; }
       .pill svg { display: block; }
       .pill.paused .m { fill: #8b867b; }
+      .bar { container-type: inline-size; }
+      .hints { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 8px; border-radius: 10px; }
+      .hints:hover { background: #3d3a33; color: #fff; }
+      .hints i { position: relative; width: 30px; height: 18px; border-radius: 9px; background: #7a7466; transition: background .15s; }
+      .hints i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+      .hints[aria-checked="true"] i { background: #2fd05a; } .hints[aria-checked="true"] i::after { left: 15px; background: #0c1f12; }
+      @container (max-width: 400px) { .hints .word { display: none; } }
+      .mini { position: fixed; z-index: 2147483000; right: ${GAP + 56}px; bottom: ${GAP}px; height: 48px; padding: 0 14px; border-radius: 14px; background: #262522; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 6px 20px rgba(0,0,0,.45); }
+      /* over the board, but under chess.com's own windows and menus */
+      .arrows { position: fixed; z-index: 1; pointer-events: none; opacity: .85; }
+      .arrows path { fill: #2fd05a; stroke: #0c1f12; stroke-width: .05; stroke-linejoin: round; }
+      .arrows .second { fill: #1f6fd0; stroke: #0b1a30; } .arrows .third { fill: #86bdf8; stroke: #0b1a30; }
       .note { right: ${GAP}px; bottom: ${GAP + 58}px; width: 270px; padding: 14px 16px; border-radius: 16px; background: #262522; color: #dcd7ca; box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 6px 20px rgba(0,0,0,.45); }
       .note b { display: block; color: #fff; margin-bottom: 4px; }
     </style>
@@ -82,6 +97,7 @@
         <span class="grow"></span>
         <button class="txt" data-press="undo" aria-label="Undo" hidden>${word("Undo", 14, 800)}</button>
         <button class="txt" data-press="flip" aria-label="Flip the board" hidden>${word("Flip", 14, 800)}</button>
+        ${hintSwitch("")}
         <button class="ic" data-press="gear" title="Settings" aria-label="Settings">${icon('<path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>')}</button>
         <button class="ic" data-do="full" title="Open full size in a tab" aria-label="Open full size in a tab">${icon('<path d="M11.5 4H16v4.5M16 4l-6 6M8 5H4v11h11v-4"/>')}</button>
         <button class="ic" data-do="min" title="Minimize" aria-label="Minimize">${icon('<path d="M4.5 10h11"/>')}</button>
@@ -89,10 +105,13 @@
       <div class="body"></div>
       ${["n", "s", "e", "w", "nw", "ne", "sw", "se"].map((d) => `<div class="rz ${d}" data-rz="${d}"></div>`).join("")}
     </div>
+    <svg class="arrows" viewBox="0 0 8 8" aria-hidden="true" hidden></svg>
+    ${hintSwitch("mini")}
     <button class="pill" aria-label="Open ChessCraft" hidden>${moon(22, 30)}</button>
     <div class="note" role="status" aria-label="${WHY.join(". ")}" hidden><b>${word(WHY[0], 16, 900)}</b>${word(WHY[1], 14, 600)}</div>`;
   const q = (s) => root.querySelector(s);
-  const win = q(".win"), pill = q(".pill"), note = q(".note"), bar = q(".bar");
+  const win = q(".win"), pill = q(".pill"), note = q(".note"), bar = q(".bar"), drawing = q(".arrows");
+  const switches = root.querySelectorAll(".hints"), mini = q(".mini");
 
   // ---- is a game against a person in progress on this page?
   const FINISHED = ".result-row .game-result, .game-review-buttons-component, .player-game-over-component, .game-over-modal-shell-container";
@@ -104,6 +123,66 @@
     if (/^\/((game|live|puzzles\/battle)(\/|$)|variants\/[^/]+\/game\/)/.test(p)) return true;
     return /^\/play(\/|$)/.test(p) && !!document.querySelector('[class*="resign" i], [aria-label*="resign" i], .main-line-row');
   }
+
+  // ---- the board of a game against a bot or a coach. On any other page none of this does anything.
+  const boardOn = () => document.querySelector("wc-chess-board, chess-board");
+  const botGame = () => /^\/(game|play)\/(computer|coach)/.test(location.pathname.replace(LANG, "")) && (bot || !!boardOn());
+  let watching = false;             // the panel asked to be told where the pieces stand
+  let board = null, soon = 0;       // the board we're looking at
+  let seen = { id: 0, what: "" };   // what we last told the panel
+  let arrows = null;                // the panel's answer: { id: which board it's about, turn, shapes }
+  const eyes = new MutationObserver(() => { soon ||= setTimeout(() => { soon = 0; look(); }, 40); }); // a move changes several things at once: wait for all of them
+
+  // chess.com writes every piece as <div class="piece wk square-51">: White's king on column 5, row 1.
+  function readPieces() {
+    const map = {}, sq = (e) => /\bsquare-([1-8])([1-8])\b/.exec(e.className)?.slice(1).map((n, i) => (i ? n : "abcdefgh"[n - 1])).join("");
+    const all = [...board.children].filter((e) => typeof e.className === "string");
+    for (const e of all) {
+      const at = sq(e), p = e.classList.contains("piece") && /\b[wb][pnbrqk]\b/.exec(e.className)?.[0];
+      if (!at || !p) continue;
+      if (map[at]) return null; // a piece being taken is still there: we'll hear when it's gone
+      map[at] = p;
+    }
+    // The last move is two coloured squares: an empty one, and one with the piece that moved.
+    const lit = all.filter((e) => e.classList.contains("highlight")).map(sq), moved = lit.filter((s) => map[s]);
+    const turn = lit.length === 2 && moved.length === 1 ? (map[moved[0]][0] === "w" ? "b" : "w") : null;
+    return Object.keys(map).length ? { map, turn, white: board.classList.contains("flipped") ? "top" : "bottom" } : null;
+  }
+  function look() {
+    const el = watching && bot && !paused ? boardOn() : null;
+    if (el !== board) {
+      eyes.disconnect();
+      board = el;
+      if (el) eyes.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+    }
+    const now = el && readPieces(), what = now && JSON.stringify([now.map, now.white]);
+    if (now && what !== seen.what) {
+      seen = { id: seen.id + 1, what, white: now.white };
+      post({ type: "board", value: { ...now, id: seen.id } });
+    }
+    drawArrows();
+  }
+  // Only on your own turn (your side is at the bottom), and only while the board is still the one they're about.
+  function drawArrows() {
+    const on = state.hints && !!board && arrows?.id === seen.id && (arrows.turn === "w") === (seen.white === "bottom");
+    drawing.toggleAttribute("hidden", !on);
+    if (!on) return;
+    drawing.replaceChildren(...arrows.shapes.map(({ kind, d }) => {
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      p.setAttribute("class", kind); p.setAttribute("d", d);
+      return p;
+    }));
+    follow();
+  }
+  let following = 0;
+  function follow() { // the board can move under them: scrolling, or a window that changes size
+    cancelAnimationFrame(following);
+    if (!board || drawing.hasAttribute("hidden")) return;
+    const r = board.getBoundingClientRect();
+    Object.assign(drawing.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+    following = requestAnimationFrame(follow);
+  }
+  function setHints(v) { state.hints = v; save(); render(); }
 
   // Same pages as above, for noticing that a game ended rather than was left.
   const onGamePage = () => /^\/(game|live|play)(\/(?!computer|coach)|$)/.test(location.pathname.replace(LANG, ""));
@@ -153,7 +232,8 @@
     frame.title = "ChessCraft";
     q(".body").append(frame);
   }
-  function unmount() { frame?.remove(); frame = null; }
+  function unmount() { frame?.remove(); frame = arrows = null; watching = false; look(); }
+  const tellVisible = () => post({ type: "visible", value: !win.hidden, bot, hints: state.hints && bot && !paused });
 
   function render() {
     if (!host.isConnected || !chrome.runtime?.id) return; // an old copy, from before the extension was reloaded
@@ -164,8 +244,12 @@
     pill.title = paused ? "ChessCraft is paused during your game" : "Open ChessCraft";
     if (!paused) note.hidden = true;
     if (paused) unmount(); // removing the frame also stops the engine
-    if (show) { place(); if (document.visibilityState === "visible") mount(); }
-    post({ type: "visible", value: show });
+    for (const b of switches) { b.hidden = !bot || paused || (b === mini && show); b.ariaChecked = String(state.hints); }
+    if (!bot) watching = false;
+    if (show) place();
+    if ((show || (state.hints && bot && !paused)) && document.visibilityState === "visible") mount(); // the arrows need it too, also when it's minimized
+    tellVisible();
+    look();
   }
   function setOpen(v, press) { state.open = v; save(); render(); if (press) (v ? q("[data-do=min]") : pill).focus({ preventScroll: true }); }
 
@@ -180,7 +264,9 @@
     if (b.dataset.press) post({ type: "press", value: b.dataset.press });
     else if (b.dataset.do === "min") setOpen(false, true);
     else if (b.dataset.do === "full") post({ type: "full" });
+    else if (b.dataset.do === "hints") setHints(!state.hints);
   });
+  mini.addEventListener("click", (e) => { if (e.isTrusted) setHints(!state.hints); });
   pill.addEventListener("click", (e) => {
     if (!e.isTrusted) return;
     if (paused) note.hidden = !note.hidden;
@@ -209,7 +295,7 @@
   });
   bar.addEventListener("dblclick", (e) => {
     if (e.target.closest("button")) return;
-    state = { ...DEFAULT };
+    state = { ...DEFAULT, hints: state.hints };
     save(); place();
   });
   root.querySelectorAll(".rz").forEach((el) => el.addEventListener("pointerdown", (e) => {
@@ -229,7 +315,7 @@
   chrome.runtime.onMessage.addListener((m, from) => {
     if (!frame || from.url !== frame.src) return;
     if (m.type === "state") {
-      if (!frame.classList.contains("ready")) { frame.classList.add("ready"); post({ type: "visible", value: !win.hidden }); } // it may have been minimized meanwhile
+      if (!frame.classList.contains("ready")) { frame.classList.add("ready"); tellVisible(); } // it may have been minimized meanwhile
       if (gameOver) { gameOver = false; post({ type: "game-over" }); }
       if (q(".title").ariaLabel !== m.title) { q(".title").ariaLabel = m.title; q(".title").innerHTML = word(m.title, 17, 900); }
       const on = (name, v) => { q(`[data-press="${name}"]`).hidden = !v; };
@@ -237,6 +323,14 @@
       q('[data-press="undo"]').disabled = !m.undoOn;
       q(".logo").hidden = m.back;
       q('[data-do="full"]').hidden = !m.home;
+    } else if (m.type === "watch") {
+      watching = m.on;
+      seen.what = ""; // so it's told again
+      if (!m.on && state.hints) setHints(false); // it stopped, so the switch goes off too
+      else look();
+    } else if (m.type === "arrows") {
+      arrows = m;
+      drawArrows();
     } else if (m.type === "popped-out") {
       setOpen(false);
       unmount(); // reopening loads whatever was done in the full tab
@@ -259,17 +353,17 @@
   const watch = () => { const timer = setInterval(() => {
     if (!chrome.runtime?.id || !host.isConnected) { clearInterval(timer); host.remove(); return; }
     noteName();
-    const now = liveGame();
-    if (now !== paused) {
-      if (!now && onGamePage()) gameOver = true; // sent when the panel is back and ready
-      paused = now;
+    const now = liveGame(), here = botGame();
+    if (now !== paused || here !== bot) {
+      if (paused && !now && onGamePage()) gameOver = true; // sent when the panel is back and ready
+      paused = now; bot = here;
       render();
-    }
+    } else if (watching) look(); // chess.com can swap the whole board for a new one
   }, 500); };
 
   const loaded = chrome.storage.local.get("panel").then(({ panel }) => {
     state = { ...DEFAULT, ...panel };
-    paused = liveGame();
+    paused = liveGame(); bot = botGame();
     document.getElementById(TAG)?.remove(); // another copy that started at the same moment
     document.documentElement.append(host);
     render();

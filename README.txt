@@ -17,8 +17,11 @@ THE PANEL ON CHESS.COM
 - Drag the top bar to move it, drag any edge or corner to resize it. Double-click the bar to reset it.
 - "-" shrinks it to a small moon pawn button. The arrow button on the start screen opens it full size in a tab.
 - Your board and your game are kept when you move between chess.com pages.
-- It never reads the board. During a game against another person on chess.com it turns itself off,
-  and comes back when the game is over. The full page pauses too. Bot games don't turn it off.
+- During a game against another person on chess.com it turns itself off, and comes back when the game is over.
+  The full page pauses too. Bot games don't turn it off.
+- Playing a bot or a coach? Switch on "Hints" (in the top bar, or next to the small button when it's minimized) and
+  the best moves are drawn right on the game board when it's your turn. It reads the pieces from the page itself, so
+  there's nothing to share. It only does that on those pages, and only while Hints or "See my screen" is on.
 - For finished games, study and practice only. Using an engine in a game against another person, Daily games
   included, breaks chess.com's rules and can get your account closed.
 
@@ -30,6 +33,8 @@ FIND THE BEST MOVE
   to world class (2850). Green is still the best move, whoever is picking. The
   1500 level is trained on real games; the others are good guesses, and none copy one person's style.
 - A legal move for the side to play counts as a move and switches the turn. Any other drag just places the piece.
+- Any mix of pieces works, even no king: a side without one loses when its last piece is gone. Stockfish can't play
+  boards like that, so a small engine of our own does. It is weaker, and doesn't suggest castling.
 - The bar on the left shows who is ahead.
 
 CHECK MY GAME
@@ -52,8 +57,8 @@ USE A PICTURE (the "Use a picture" button in Find the best move, and under your 
   "Grab it from another tab" lets you point at a tab instead.
 - "See my screen", next to "Use a picture", skips the screenshot: pick a tab or window and press Share. It shows the best
   move, then keeps watching: when a piece moves there, the board and the best move here follow. It only asks whose
-  turn it is when the picture doesn't show that. "Stop" ends it, and so does leaving Find the best move, closing the
-  panel, or a live game against a person starting on chess.com. For bots, puzzles, videos and finished games only.
+  turn it is when the picture doesn't show that. "Stop" ends it, and so does leaving Find the best move, or a live
+  game against a person starting on chess.com. Minimizing the panel doesn't. For bots, puzzles, videos and finished games only.
 - Optional, and off until you turn it on at the bottom of that screen: when you click the icon on another website,
   ChessCraft takes one picture of the page you are on and looks for a chess board. The picture stays in memory on
   your computer and is deleted right after. It skips the live chess sites we know of.

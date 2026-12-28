@@ -1,6 +1,7 @@
 import { Chess, DEFAULT_POSITION } from "../lib/chess.js";
-import { Board, pieceSvg, mapFromFen, fenFromMap } from "./board.js";
+import { Board, pieceSvg, mapFromFen, fenFromMap, arrowShapes } from "./board.js";
 import { Engine, winPercent } from "./engine.js";
+import { odd, searchOdd, stopOdd } from "./odd.js";
 import { moveWords, shortWords, scoreWords, lossWords, gainWords, side, low, NAMES } from "./words.js";
 import { POWERS, DEFAULT_POWER, powerFacts } from "./power.js";
 import { movesFor, needsLines } from "./human.js";
@@ -69,16 +70,21 @@ let job = 0; // every new question to the engine gets a number, so late answers 
 let tipSeen = false, altSeen = false; // the two "you can move the pieces" tips
 let panelOpen = true;
 let playing = false; // full page only: a live game against a person is on in a chess.com tab
-const asleep = () => !panelOpen || document.hidden || playing;
+let onBot = false, hints = false; // panel only: a game against a bot is on the page, and its arrows are switched on
+const asleep = () => (!panelOpen && !hints) || document.hidden || playing;
 
 async function ask(fen, opts, onInfo) {
   const id = ++job;
   if (playing) return null;
+  if (odd(fen)) { // Stockfish would crash on it
+    const r = await searchOdd(fen, opts, onInfo && ((l) => id === job && onInfo(l)));
+    return id === job ? r : null;
+  }
   if (!(await engineReady()) || id !== job) return null;
   const r = await engine.search(fen, opts, onInfo && ((l) => id === job && onInfo(l)));
   return id === job ? r : null;
 }
-function hush() { job++; engine.stop(); }
+function hush() { job++; engine.stop(); stopOdd(); }
 
 const chessOf = (fen) => new Chess(fen, { skipValidation: true });
 const kingSquare = (map, c) => Object.keys(map).find((s) => map[s] === c + "k");
@@ -144,6 +150,7 @@ const WHO = [
   { id: "300", name: "Beginner", elo: 300 },
 ];
 let who = WHO.find((w) => w.id === store.get("who", "full")) || WHO[0];
+const LAST = { w: "8", b: "1" }; // a pawn that gets here turns into something else
 const HOMES = { K: ["e1wk", "h1wr"], Q: ["e1wk", "a1wr"], k: ["e8bk", "h8br"], q: ["e8bk", "a8br"] };
 const atHome = (map, r) => HOMES[r].every((h) => map[h.slice(0, 2)] === h.slice(2));
 
@@ -175,7 +182,7 @@ const best = {
   },
   // anything else: just put the piece there (or take it off the board)
   put(from, to, piece) {
-    if (to && piece[1] === "p" && (to[1] === "1" || to[1] === "8")) return this.warn("Pawns can’t go there");
+    if (to && piece[1] === "p" && to[1] === LAST[piece[0]]) return this.warn("Pawns can’t go there");
     this.save();
     const map = { ...this.s.map }, was = this.s.map;
     if (from) delete map[from];
@@ -216,19 +223,16 @@ const best = {
   },
   // the side that just moved can't still be in check
   wrongTurn(turn = this.s.turn) {
-    const other = turn === "w" ? "b" : "w", k = kingSquare(this.s.map, other);
-    if (!k || !kingSquare(this.s.map, turn)) return false;
-    return chessOf(`${fenFromMap(this.s.map)} ${turn} - - 0 1`).isAttacked(k, turn);
+    const k = kingSquare(this.s.map, turn === "w" ? "b" : "w");
+    return !!k && chessOf(`${fenFromMap(this.s.map)} ${turn} - - 0 1`).isAttacked(k, turn);
   },
   problem() {
-    const all = Object.values(this.s.map), n = (c) => all.filter((p) => p[0] === c).length;
+    const all = Object.values(this.s.map);
     if (!all.length) return { text: "Put the pieces on the board" };
-    for (const c of ["w", "b"]) if (!all.includes(c + "k")) return { text: `Add the ${side(c).toLowerCase()} king`, need: c + "k" };
-    for (const c of ["w", "b"]) if (n(c) > 16) return { text: `Too many ${side(c).toLowerCase()} pieces` };
     for (const c of ["w", "b"]) if (all.filter((p) => p === c + "k").length > 1) return { text: `Only one ${side(c).toLowerCase()} king` };
-    if (Object.entries(this.s.map).some(([q, p]) => p[1] === "p" && "18".includes(q[1]))) return { text: "Pawns can’t be on the last row" };
+    if (Object.entries(this.s.map).some(([q, p]) => p[1] === "p" && q[1] === LAST[p[0]])) return { text: "Pawns can’t be on the last row" };
     const [a, b] = ["w", "b"].map((c) => kingSquare(this.s.map, c));
-    if (Math.abs(a.charCodeAt(0) - b.charCodeAt(0)) < 2 && Math.abs(a[1] - b[1]) < 2) return { text: "The kings are too close" };
+    if (a && b && Math.abs(a.charCodeAt(0) - b.charCodeAt(0)) < 2 && Math.abs(a[1] - b[1]) < 2) return { text: "The kings are too close" };
     if (this.wrongTurn()) return { text: "Both kings are in check" };
     return null;
   },
@@ -241,11 +245,12 @@ const best = {
     this.end = null;
     let check = null;
     if (this.ok) {
-      const c = chessOf(this.fen());
+      const c = chessOf(this.fen()), gone = ["w", "b"].find((x) => !Object.values(this.s.map).some((p) => p[0] === x));
       check = checkSq(c);
-      if (c.isCheckmate()) { this.end = ["Checkmate!", `${side(c.turn() === "w" ? "b" : "w")} wins`]; setBar(0, c.turn() === "w" ? -1 : 1, "Checkmate"); }
+      if (gone) { this.end = [`${side(gone === "w" ? "b" : "w")} wins`, `${side(gone)} has no pieces left`]; setBar(0, gone === "w" ? -1 : 1, "Game over"); }
+      else if (c.isCheckmate()) { this.end = ["Checkmate!", `${side(c.turn() === "w" ? "b" : "w")} wins`]; setBar(0, c.turn() === "w" ? -1 : 1, "Checkmate"); }
       else if (c.isStalemate()) { this.end = ["It’s a draw", `${side(c.turn())} can’t move`]; setBar(0, null); }
-      else if (c.isInsufficientMaterial()) { this.end = ["It’s a draw", "Not enough pieces to win"]; setBar(0, null); }
+      else if (!odd(this.fen()) && c.isInsufficientMaterial()) { this.end = ["It’s a draw", "Not enough pieces to win"]; setBar(0, null); }
       else if (!asleep()) this.think(c);
     } else { $("bar").classList.add("off"); $("bar-w").style.height = "50%"; }
     board.set(this.s.map, { last: this.s.last, check, slide });
@@ -257,30 +262,32 @@ const best = {
   setPicks(picks) {
     this.picks = picks;
     board.setArrows(picks.map((p) => ({ sq: [p.m.from, p.m.to], kind: p.kind })));
+    shot.hint();
     this.paint();
   },
   think(c) {
-    const me = c.turn(), quick = who.elo && !needsLines(who.elo);
+    // the players only know normal chess, so with other pieces it's always the best moves
+    const me = c.turn(), small = odd(c.fen()), elo = small ? 0 : who.elo, quick = elo && !needsLines(elo);
     let shown = 0, top1 = null;
     const read = (l) => l.filter((x) => x?.pv?.length).map((x) => ({ m: toMove(c, x.pv[0]), x })).filter((p) => p.m);
     const show = (l, last) => {
       const x = l[0];
-      if (!x?.pv?.length || (!last && x.depth < 10 && x.mate === null)) return;
+      if (!x?.pv?.length || (!last && x.depth < (small ? 4 : 10) && x.mate === null)) return;
       if (!last && Date.now() - shown < (x.pv[0] === top1 ? 600 : 100)) return; // so the buttons don't jump around
       shown = Date.now(); top1 = x.pv[0];
       setBar(x.cp, x.mate);
-      if (who.elo) { if (!last) draw(l).catch(() => {}); return; } // if it can't be loaded, that's said at the end
+      if (elo) { if (!last) draw(l).catch(() => {}); return; } // if it can't be loaded, that's said at the end
       const top = winFor(me, x);
       this.setPicks(read(l).slice(0, 3).map((p, i) => ({ m: p.m, kind: ARROWS[i], small: i ? lossWords(top - winFor(me, p.x)) : this.bestWords(p.x, me) })));
     };
-    if (!who.elo) {
+    if (!elo) {
       ask(c.fen(), { movetime: POWERS[power].think, multipv: 3, settle: true }, show).then((r) => r && show(r.lines, true));
       return;
     }
     // Shows the likely moves with what the engine knows so far. Gives back the ones it hasn't looked at.
     let turn = 0;
     const draw = async (l, more = []) => {
-      const id = job, n = ++turn, likely = (await movesFor(c.fen(), who.elo, { lines: l })).slice(0, 3);
+      const id = job, n = ++turn, likely = (await movesFor(c.fen(), elo, { lines: l })).slice(0, 3);
       if (id !== job || n !== turn) return null; // a newer answer is already on its way
       const lines = read(l), seen = new Map([...lines, ...read(more)].map((p) => [p.m.lan, p.x])), top = winFor(me, lines[0].x);
       let blue = 1;
@@ -306,12 +313,12 @@ const best = {
       }
     })();
   },
-  bestWords(x, me) { return x.mate && x.mate > 0 === (me === "w") ? `Checkmate in ${Math.abs(x.mate)}` : "Best move"; },
+  bestWords(x, me) { return x.mate && x.mate > 0 === (me === "w") ? `${kingSquare(this.s.map, me === "w" ? "b" : "w") ? "Checkmate" : "Wins"} in ${Math.abs(x.mate)}` : "Best move"; },
 
   trays() {
     const row = (c) => ["k", "q", "r", "b", "n", "p"].map((p) => {
       const id = c + p;
-      return `<button class="${c === "w" ? "w" : "bk"}${this.bad?.need === id ? " need" : ""}" data-piece="${id}" aria-pressed="${this.tool === id}" aria-label="${side(c)} ${NAMES[p]}">${pieceSvg(id)}</button>`;
+      return `<button class="${c === "w" ? "w" : "bk"}" data-piece="${id}" aria-pressed="${this.tool === id}" aria-label="${side(c)} ${NAMES[p]}">${pieceSvg(id)}</button>`;
     }).join("");
     const empty = !Object.keys(this.s.map).length;
     const tools = [`<button class="t" data-tool="erase" aria-pressed="${this.tool === "erase"}">${I.erase}Erase</button>`, `<button class="t" data-tool="clear">${empty ? I.full : I.clear}${empty ? "Fill" : "Clear"}</button>`];
@@ -332,13 +339,13 @@ const best = {
     else if (engineDead) a = "The engine couldn’t start here";
     else if (this.picks) moves = this.picks.map((p, i, all) => `<button class="mv ${p.kind}" data-play="${i}">${pieceSvg(p.m.color + p.m.piece)}<span><b>${shortWords(p.m, all.some((q) => q !== p && shortWords(q.m) === shortWords(p.m)))}</b><small>${p.small}</small>${p.p ? `<small>${p.p}% likely</small>` : ""}</span></button>`).join("");
     else moves = ARROWS.map((k) => `<div class="mv wait"></div>`).join("");
-    const label = who.elo ? `${who.name}, ${who.elo}` : who.chip;
+    const small = this.ok && odd(this.fen()), label = small ? "Small engine, for unusual pieces" : who.elo ? `${who.name}, ${who.elo}` : who.chip, watching = shot.video || shot.direct;
     fill("foot", `<div class="stack">
       <div class="ask1"><div class="turn" role="group" aria-label="Whose turn?">${["w", "b"].map((c) =>
         `<button class="${c === "w" ? "w" : "bk"}" data-turn="${c}" aria-label="${side(c)}" aria-pressed="${t === c}">${pieceSvg(c + "k")}</button>`).join("")}<span>${side(t)}’s turn</span></div>
         <button id="use-pic" aria-label="Use a picture">${I.pic}<small><span>Use a </span>picture</small></button>
-        ${$("grab").hidden ? "" : `<button id="see" class="${shot.video ? "on" : ""}" aria-label="${shot.video ? "Stop watching my screen" : "See my screen"}">${I.screen}<small>${shot.video ? "Stop<span> watching</span>" : "<span>See my </span>screen"}</small></button>`}
-        <button id="who-btn" aria-label="Who’s picking the move? ${label}"><span><small>${who.elo ? `Rating ${who.elo}` : "Full power, 3600+"}</small><b>${who.elo ? who.name : who.chip}</b></span>${I.next}</button></div>
+        ${$("grab").hidden && !onBot ? "" : `<button id="see" class="${watching ? "on" : ""}" aria-label="${watching ? "Stop watching my screen" : "See my screen"}">${I.screen}<small>${watching ? "Stop<span> watching</span>" : "<span>See my </span>screen"}</small></button>`}
+        <button id="who-btn" aria-label="Who’s picking the move? ${label}"><span><small>${small ? "Unusual pieces" : who.elo ? `Rating ${who.elo}` : "Full power, 3600+"}</small><b>${small ? "Small engine" : who.elo ? who.name : who.chip}</b></span>${I.next}</button></div>
       ${moves ? `<div class="mvs" ${this.picks ? "data-say" : 'role="img" aria-label="Thinking"'}>${moves}</div>` : `<div class="say${warn ? " warn" : ""}" data-say><p><b>${a}</b>${b ? `<small>${b}</small>` : ""}</p></div>`}</div>`);
   },
 };
@@ -662,35 +669,90 @@ const shot = {
   },
   stop() {
     const v = this.video;
-    if (!v) return;
+    if (this.direct) { this.direct = null; tellPanel({ type: "watch", on: false }); }
+    else if (!v) return;
     this.video = null;
-    v.srcObject.getTracks().forEach((t) => t.stop());
+    v?.srcObject.getTracks().forEach((t) => t.stop());
     if (screen === "best") best.paint();
   },
-  // Reading a board is slow, so about twice a second we only check if it looks different.
-  // It's read once the pieces have stopped moving.
+
+  // Playing a bot on chess.com, nothing has to be filmed: content.js tells us where the pieces stand,
+  // the moment one moves. direct: { id, fen, white } of that board, or {} until we've heard of it.
+  look() {
+    if (this.direct || playing) return;
+    this.stop();
+    const d = (this.direct = {});
+    show("best"); // this asks for the board
+    setTimeout(() => {
+      if (this.direct !== d) return;
+      this.blind = true; // chess.com must have changed its page: "See my screen" films it from now on
+      this.stop();
+      if (screen === "best") best.warn("Can’t read this board. Try again");
+    }, 3000);
+  },
+  saw(g) {
+    if (!this.direct || screen !== "best") return; // show("best") asks for it again
+    const first = !this.direct.fen, turned = g.white !== this.direct.white;
+    g.fen = fenFromMap(g.map);
+    if (g.fen === placing(DEFAULT_POSITION)) g.turn = "w";
+    g.known = !!g.turn;
+    g.turn ||= g.white === "bottom" ? "w" : "b"; // no move is marked: most likely it's yours
+    this.direct = { id: g.id, fen: g.fen, white: g.white };
+    if (first) { this.at = best.fen(); tip("Watching your game. Just keep playing."); }
+    if (turned) { board.orient(g.white === "bottom" ? "white" : "black"); best.trays(); }
+    if (first && g.known && g.fen === placing(this.at)) best.turn(g.turn);
+    this.follow(g);
+    this.hint();
+  },
+  // The arrows, for the board on chess.com's page. Only while it shows the same position as ours.
+  hint() {
+    const d = this.direct;
+    if (d?.fen && best.picks && d.fen === placing(best.fen())) tellPanel({ type: "arrows", id: d.id, turn: best.s.turn, shapes: arrowShapes(board.arrows, d.white === "bottom" ? "white" : "black") });
+  },
+
+  // The other board shows g now. Work out what was played, and do the same here. at: what it showed before
+  follow(g) {
+    const mine = fenFromMap(best.s.map);
+    if (placing(this.at) === mine) this.at = best.fen(); // you may have changed whose turn it is
+    if (g.fen === mine) { this.at = best.fen(); return; } // you made the same move here first
+    if (g.fen === placing(this.at)) return; // nothing new there, so leave what you're trying out here alone
+    const [, turn, castle] = this.at.split(" ");
+    let m = moveTo(this.at, g.fen) || moveTo(`${placing(this.at)} ${turn === "w" ? "b" : "w"} ${castle} - 0 1`, g.fen);
+    if (m && g.known && m.after.split(" ")[1] !== g.turn) m = null; // a move taken back can look like a move
+    if (!m && g.sure < (odd(this.at) ? 0.15 : 0.5)) return; // a picture without kings never looks quite right
+    best.save();
+    if (m) { best.load(m.after); best.s.last = [m.from, m.to]; }
+    else this.load(g, g.turn || (g.fen === placing(DEFAULT_POSITION) ? "w" : turn)); // another game, or moves we missed
+    best.update(m && [m.from, m.to]);
+    this.at = best.fen();
+  },
+
+  // Reading a board from a picture is slow, so ten times a second we only check if it looks different.
+  // It's read once the pieces have stood still for two checks.
   async watch(v, first) {
     const c = document.createElement("canvas"), small = document.createElement("canvas");
     small.width = small.height = 80;
     const ctx = small.getContext("2d", { willReadFrequently: true });
     const look = (pic, { x, y, w, h }) => { ctx.drawImage(pic, x, y, w, h, 0, 0, 80, 80); return ctx.getImageData(0, 0, 80, 80).data; };
     const same = (a, b) => !!a && !!b && a.every((n, i) => Math.abs(n - b[i]) < 24);
-    let white = first.white, at = null; // at: the position on your screen, as far as we know
-    let area = null, last = null, done = null, moving = 0;
+    let white = first.white;
+    let area = null, last = null, done = null, moving = 0, calm = 0;
+    this.at = null;
     while (this.video === v) {
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 100));
       if (this.video !== v) return;
       if (screen !== "best") continue;
-      at ??= best.fen();
-      const box = area || { x: 0, y: 0, w: v.videoWidth, h: v.videoHeight }, now = look(v, box), calm = same(now, last);
+      this.at ??= best.fen();
+      const box = area || { x: 0, y: 0, w: v.videoWidth, h: v.videoHeight }, now = look(v, box);
+      calm = same(now, last) ? calm + 1 : 0;
       last = now;
-      if (!calm && ++moving < 5) continue; // something else on the page may never stop moving
+      if (calm < 2 && ++moving < 20) continue; // something else on the page may never stop moving
       moving = 0;
       if (same(now, done)) continue;
       done = now;
       c.width = box.w; c.height = box.h;
       c.getContext("2d", { willReadFrequently: true }).drawImage(v, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
-      const g = await readBoard(c).catch((e) => console.error("ChessCraft watching:", e));
+      const [g, live] = await Promise.all([readBoard(c).catch((e) => console.error("ChessCraft watching:", e)), liveNow()]);
       if (this.video !== v) return;
       if (!g) { area = null; continue; } // it was scrolled, resized or covered: look everywhere again
       if (!area) { // from now on only the board itself, with half a square around it
@@ -698,22 +760,10 @@ const shot = {
         area = { x, y, w: Math.min(size, c.width - x), h: Math.min(size, c.height - y) };
         last = done = look(c, area);
       }
-      if (await liveNow()) { watchLive(); continue; } // never during a live game against a person
-      if (this.video !== v) return;
+      if (live) { watchLive(); continue; } // never during a live game against a person
       if (screen !== "best") { done = null; continue; }
       if (g.sideSure) white = g.white; else if (g.white !== white) this.turned(g);
-      const mine = fenFromMap(best.s.map);
-      if (placing(at) === mine) at = best.fen(); // you may have changed whose turn it is
-      if (g.fen === mine) { at = best.fen(); continue; } // you made the same move here first
-      if (g.fen === placing(at)) continue; // nothing new there, so leave what you're trying out here alone
-      const [, turn, castle] = at.split(" ");
-      const m = moveTo(at, g.fen) || moveTo(`${placing(at)} ${turn === "w" ? "b" : "w"} ${castle} - 0 1`, g.fen);
-      if (!m && g.sure < 0.5) continue;
-      best.save();
-      if (m) { best.load(m.after); best.s.last = [m.from, m.to]; }
-      else this.load(g, g.turn || (g.fen === placing(DEFAULT_POSITION) ? "w" : turn)); // another game, or moves we missed
-      best.update(m && [m.from, m.to]);
-      at = best.fen();
+      this.follow(g);
     }
   },
 };
@@ -1107,6 +1157,7 @@ function show(s) {
     if (!best.s) best.load(DEFAULT_POSITION);
     if (from !== "who") board.orient("white");
     best.tool = null; best.update();
+    if (shot.direct) tellPanel({ type: "watch", on: true }); // tells us the board again, whatever happened meanwhile
   }
   if (s === "report") $("s-report").scrollTop = 0;
   if (keys && s !== from) { // the button that was pressed is gone: carry on from the top of the new screen
@@ -1316,7 +1367,7 @@ click("foot", (e) => {
   if (b.dataset.play) { const { m } = best.picks[b.dataset.play]; return best.play(m.from, m.to, m.promotion); }
   switch (b.id) {
     case "use-pic": shot.from = "best"; return show("shot");
-    case "see": if (shot.video) return shot.stop(); shot.from = "best"; show("shot"); return shot.grab(true);
+    case "see": if (shot.video || shot.direct) return shot.stop(); if (onBot && !shot.blind) return shot.look(); shot.from = "best"; show("shot"); return shot.grab(true);
     case "who-btn": return show("who");
     case "a-undo": return review.undoAlt();
     case "a-next": return review.reply();
@@ -1360,7 +1411,7 @@ async function tellPanel(msg) {
   if (tab) chrome.tabs.sendMessage(tab.id, msg, { frameId: 0 }).catch(() => {});
 }
 function setAwake() {
-  if (!asleep()) return resume();
+  if (!asleep()) { if (hints) shot.look(); return resume(); }
   if (screen === "best") hush(); // a game or a check keeps going
 }
 // chess.com's page takes the panel away during a live game. Every ChessCraft page also asks
@@ -1390,7 +1441,7 @@ document.addEventListener("visibilitychange", async () => { if (document.hidden 
 if (embed) {
   // Only from our own script in this very tab: the chess.com page itself can't send these.
   const key = new URLSearchParams(location.search).get("panel"); // chess.com could put a second copy of this page in the tab
-  const fromPanel = async ({ type, value, to }, from) => {
+  const fromPanel = async ({ type, value, to, bot, hints: on }, from) => {
     if (to !== key || from.frameId !== 0 || !from.tab || from.tab.id !== (await myTab)?.id) return;
     if (type === "press" && ["back", "undo", "flip", "gear"].includes(value)) $(value).click();
     else if (type === "full") {
@@ -1400,7 +1451,15 @@ if (embed) {
         tellPanel({ type: "popped-out" });
       });
     } else if (type === "game-over") { if (screen === "pick") openPick(); // your new game should be in the list
-    } else if (type === "visible" && value !== panelOpen) { panelOpen = value; if (!value) shot.stop(); setAwake(); }
+    } else if (type === "board") shot.saw(value);
+    else if (type === "visible") { // minimized, it goes on watching. It only stops thinking, unless the arrows need it
+      const was = asleep(), moved = onBot !== bot;
+      panelOpen = value; onBot = bot; hints = on;
+      if (!bot) shot.direct = null; // you left that page
+      if (moved && screen === "best") best.paint();
+      if (hints) shot.look();
+      if (asleep() !== was) setAwake();
+    }
   };
   // Gives nothing back on purpose: a listener that returns a promise would answer messages meant for others.
   chrome.runtime.onMessage.addListener((m, from) => { fromPanel(m, from); });

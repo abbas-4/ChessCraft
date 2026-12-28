@@ -57,10 +57,7 @@ export class Board {
     const r = i >> 3, c = i & 7;
     return this.orientation === "white" ? FILES[c] + (8 - r) : FILES[7 - c] + (r + 1);
   }
-  xy(sq) {
-    const f = FILES.indexOf(sq[0]), r = +sq[1];
-    return this.orientation === "white" ? [f, 8 - r] : [7 - f, r - 1];
-  }
+  xy(sq) { return spotOf(sq, this.orientation); }
   cell(sq) { const [x, y] = this.xy(sq); return this.squares.children[y * 8 + x]; }
   from(e) {
     const b = this.squares.getBoundingClientRect();
@@ -105,16 +102,10 @@ export class Board {
 
   drawArrows() {
     this.svg.innerHTML = "";
-    const long = ({ sq: [a, b] }) => Math.hypot(...this.xy(a).map((v, i) => v - this.xy(b)[i]));
-    // the best one goes on top, unless a shorter arrow would be hidden under it
-    [...this.arrows].reverse().sort((a, b) => long(b) - long(a)).forEach(({ sq, kind }) => {
-      const w = kind === "best" ? 1 : kind === "second" ? 0.86 : 0.7;
-      const [a, b] = sq.map((s) => this.xy(s).map((v) => v + 0.5));
-      const d = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d;
-      const pt = (o, along, across) => `${(o[0] + ux * along - uy * across * w).toFixed(3)} ${(o[1] + uy * along + ux * across * w).toFixed(3)}`;
+    arrowShapes(this.arrows, this.orientation).forEach(({ kind, d }) => {
       const p = document.createElementNS(NS, "path");
       p.setAttribute("class", kind);
-      p.setAttribute("d", `M${pt(a, 0.36, 0.09)}L${pt(b, -0.36, 0.09)}L${pt(b, -0.36, 0.26)}L${pt(b, 0.08, 0)}L${pt(b, -0.36, -0.26)}L${pt(b, -0.36, -0.09)}L${pt(a, 0.36, -0.09)}Z`);
+      p.setAttribute("d", d);
       this.svg.append(p);
     });
   }
@@ -360,6 +351,24 @@ export class Board {
     };
   }
   closePromo() { this.promo.hidden = true; this.promo.innerHTML = ""; }
+}
+
+// Column and row of a square, counted from the top left. up: whose side is at the bottom
+function spotOf(sq, up) {
+  const f = FILES.indexOf(sq[0]), r = +sq[1];
+  return up === "white" ? [f, 8 - r] : [7 - f, r - 1];
+}
+// The arrows as outlines on an 8 by 8 board, for ours and for the one on chess.com's page.
+export function arrowShapes(arrows, up) {
+  const xy = (sq) => spotOf(sq, up), long = ({ sq: [a, b] }) => Math.hypot(...xy(a).map((v, i) => v - xy(b)[i]));
+  // the best one goes on top, unless a shorter arrow would be hidden under it
+  return [...arrows].reverse().sort((a, b) => long(b) - long(a)).map(({ sq, kind }) => {
+    const w = kind === "best" ? 1 : kind === "second" ? 0.86 : 0.7;
+    const [a, b] = sq.map((s) => xy(s).map((v) => v + 0.5));
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d;
+    const pt = (o, along, across) => `${(o[0] + ux * along - uy * across * w).toFixed(3)} ${(o[1] + uy * along + ux * across * w).toFixed(3)}`;
+    return { kind, d: `M${pt(a, 0.36, 0.09)}L${pt(b, -0.36, 0.09)}L${pt(b, -0.36, 0.26)}L${pt(b, 0.08, 0)}L${pt(b, -0.36, -0.26)}L${pt(b, -0.36, -0.09)}L${pt(a, 0.36, -0.09)}Z` };
+  });
 }
 
 export function mapFromFen(fen) {
