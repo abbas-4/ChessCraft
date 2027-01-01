@@ -19,7 +19,8 @@ THE PANEL ON CHESS.COM
   size in a tab.
 - Your board and your game are kept when you move between chess.com pages.
 - During a game against another person on chess.com it turns itself off, and comes back when the game is over.
-  The full page pauses too. Bot games don't turn it off.
+  The full page pauses too. Bot games don't turn it off. Only games that are already finished may still be checked in
+  the background meanwhile (see CHECK MY GAME), and nothing of that is shown until your game is over.
 - Playing a bot or a coach? Switch on "Hints" (in the top bar, or next to the small button when it's minimized) and
   the best moves are drawn right on the game board when it's your turn. It reads the pieces from the page itself, so
   there's nothing to share. It only does that on those pages, and only while Hints or "See my screen" is on.
@@ -43,6 +44,9 @@ CHECK MY GAME
   to chess.com and saved on this computer. "Not you?" and then "Forget me and my games" deletes it, and it stays
   forgotten until you type a name or press "Find me automatically".
 - Games you played against the computer in an older version are in the list too.
+- As soon as you finish a game against a person, it's checked in the background, so it's ready when you open it. That
+  starts once chess.com lists the game. Your two newest games are checked this way, one at a time, never with more of your
+  computer than "Balanced", and it waits whenever you need the engine yourself. Older games are checked when you open them.
 - The last 30 games you checked are remembered, so opening one again is instant.
 - Every move gets a rating (brilliant, great, best ... mistake, blunder) and why.
   The colors and signs match the ones chess.com uses: green is good, tan is a book move, red is a blunder.
@@ -75,17 +79,21 @@ SOLVE PUZZLES
 - In the panel on chess.com, the puzzle is set up on chess.com's own analysis board. Move the pieces there and the panel
   says if you got it. Picking a puzzle opens that board if you're on another page, and replaces what was on it.
   chess.com's own analysis is switched off meanwhile, because it shows the answer, and back on when you leave Puzzles.
-  Press New on chess.com to get that board back: the puzzle then moves into the panel.
+  Press New on chess.com to get that board back: the puzzle then moves into the panel. In an opening, leave Puzzles instead.
 - The full page has its own board, so nothing happens on chess.com.
-- Checkmate in 1, Fork, Pin and Trap the queen: 1000 puzzles each, from real games, easiest first. The other side
-  moves, then you find the move. One right move solves it, and any checkmate counts.
+- Checkmate in 1 and Fork: 1000 puzzles each, from real games, easiest first. The other side moves, then you find the
+  move. One right move solves it, and any checkmate counts.
+- Trap the queen: 295 puzzles, two moves each. Trap her, then take her. Whatever the other side plays, she is lost.
+- Openings: 53 well known ones, 25 as White and 28 as Black. Play your side's moves from the first one on, the other side
+  answers. Hint shows the whole move, and Give up plays the line for you. Play one through without a mistake or a hint
+  and it gets a tick in the list. They don't change your rating.
 - From your games: the mistakes ChessCraft found when you used Check my game, newest first. Find what you missed. The
   last 200 are kept. A move that is just as good as the best one counts too.
-- Beat the clock: two minutes and three lives, a mix of all four, harder as you go. The clock starts when you
+- Beat the clock: two minutes and three lives, a mix of checkmates, forks and queen traps, harder as you go. The clock starts when you
   start moving, and waits while the board is hidden.
 - Your rating goes up when your first answer is right and down when it isn't: more for a hard puzzle, less for an easy
   one, and half with a hint. It starts at 400. Beat the clock doesn't change it. It's ChessCraft's own, not your chess.com rating.
-- Hint shows which piece to move. Undo takes back a wrong move. Give up plays the answer.
+- In a puzzle, Hint shows which piece to move. Undo takes back a wrong move. Give up plays the answer.
 
 SETTINGS (on the start screen)
 - Computer power: how much of your computer Stockfish may use. It only works while it is thinking, and it lets go

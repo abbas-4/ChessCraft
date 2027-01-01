@@ -24,6 +24,7 @@
   let bot = false; // there's a board against a bot or a coach on this page
   let frame = null, key = "";
   let gameOver = false; // a game just ended and the panel hasn't been told yet
+  let since = 0; // when the game against a person that's on now was first seen here. Not for puzzle battles and variants
 
   const host = document.createElement("div"); // not a <chesscraft-panel>: the page could define that tag and look inside
   host.id = TAG;
@@ -503,6 +504,8 @@
     const now = liveGame(), here = botGame();
     if (now !== paused || here !== bot) {
       if (paused && !now && onGamePage()) gameOver = true; // sent when the panel is back and ready
+      if (paused && !now && since) chrome.runtime.sendMessage({ type: "check-soon", since }).catch(() => {}); // check it right away, in the background
+      if (now && !paused) since = onGamePage() && Date.now();
       paused = now; bot = here;
       render();
     } else { // chess.com can swap the whole board for a new one
@@ -515,7 +518,7 @@
   const loaded = chrome.storage.local.get(["panel", "engineOff"]).then(({ panel, engineOff: off }) => {
     state = { ...DEFAULT, ...panel };
     engineOff = !!off;
-    paused = liveGame(); bot = botGame();
+    paused = liveGame(); bot = botGame(); since = paused && onGamePage() && Date.now();
     document.getElementById(TAG)?.remove(); // another copy that started at the same moment
     document.documentElement.append(host);
     render();

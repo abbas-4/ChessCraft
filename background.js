@@ -119,7 +119,25 @@ async function ensureEngineHost() {
   await creating;
 }
 
-chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+// ---- your newest games are checked in the background, so they're ready when you open them
+// Asked for when a game ends (since: when it started) and when your list of games is shown.
+async function checkSoon(since) {
+  const s = await chrome.storage.local.get(["sfl.me", "sfl.checked", "sfl.power2"]), name = s["sfl.me"]?.name;
+  if (name) await ensureEngineHost();
+  const done = Object.fromEntries(Object.entries(s["sfl.checked"] || {}).map(([k, x]) => [k, x.v]));
+  await chrome.runtime.sendMessage({ type: "check-ahead", name, since, power: s["sfl.power2"], done }); // no name: it stops
+}
+// The engine's page can't save anything itself. Nothing is saved for a player who was forgotten meanwhile.
+async function keepChecked({ name, key, found }) {
+  const s = await chrome.storage.local.get(["sfl.me", "sfl.checked"]);
+  if (s["sfl.me"]?.name?.toLowerCase() !== name.toLowerCase()) return;
+  const all = Object.entries({ ...s["sfl.checked"], [key]: found }).slice(-30); // the last 30, like review.start in js/app.js
+  await chrome.storage.local.set({ "sfl.checked": Object.fromEntries(all) });
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (msg.type === "check-soon") checkSoon(msg.since).catch(() => {}); // nothing is ready early then, and it's checked when you open it
+  if (msg.type === "checked" && sender.url === chrome.runtime.getURL("offscreen.html")) keepChecked(msg);
   if (msg.type === "engine-host") {
     ensureEngineHost().then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e.message || e) }));
     return true;

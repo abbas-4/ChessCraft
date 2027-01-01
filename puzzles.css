@@ -14,6 +14,11 @@
 @media (max-height: 640px) { .embed #tricks button > i { flex-basis: 54px; } .embed #tricks :is(.piece, img) { max-height: 54px; } .embed .two-min b { font-size: 28px; } .embed .two-min svg { width: 17px; height: 15px; } }
 @container (max-width: 400px) { #tricks button > b { font-size: 16px; } #tricks small { font-size: 13px; } }
 
+/* ------------------------------------------------------------ pick an opening */
+#lines { display: grid; gap: 14px; padding-bottom: 14px; } #lines h3 { margin: 8px 4px 0; font-size: 18px; font-weight: 900; color: var(--soft); }
+#lines .card { min-height: 64px; padding: 8px 14px; } #lines .k { width: 44px; height: 44px; } #lines .card > b { flex: 1; font-size: 18px; }
+.known { color: #8fd05a; }
+
 /* ------------------------------------------------------------ the board */
 [data-screen=play] :is(#bar, #top, #bottom) { display: none; } /* who is ahead would give the answer away */
 /* the colours chess.com uses in its puzzles, as a tint, with a shield on the corner */
@@ -53,6 +58,8 @@ html:not(.embed) [data-screen=setup] header h1 { visibility: hidden; }
   html:not(.embed) #tricks button > i { flex: none; height: calc(150 * var(--k)); } html:not(.embed) #tricks :is(.piece, img) { max-height: none; height: calc(150 * var(--k)); }
   html:not(.embed) #tricks button > b { font-size: calc(32 * var(--k)); line-height: 1.364; } html:not(.embed) #tricks small { font-size: max(15px, 19 * var(--k)); line-height: 1.364; }
   html:not(.embed) .two-min svg { width: calc(46 * var(--k)); height: calc(42 * var(--k)); margin: 0 calc(5 * var(--k)); } html:not(.embed) .two-min b { font-size: calc(76 * var(--k)); margin-top: calc(6 * var(--k)); }
+
+  html:not(.embed) #s-lines { padding-inline: max(var(--side), (100% - 1200px) / 2); } html:not(.embed) #lines { grid-template-columns: repeat(3, minmax(0, 1fr)); } html:not(.embed) #lines h3 { grid-column: 1 / -1; font-size: 22px; }
 
   html:not(.embed) [data-screen=play] #s-board { --k: min(var(--col) / 505, var(--b) / 792); grid-template-columns: var(--b) var(--col); column-gap: calc(34 * var(--k)); justify-content: center; padding-inline: 0; }
   /* the stripes across the panel */

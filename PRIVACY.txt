@@ -1,12 +1,13 @@
 CHESSCRAFT PRIVACY POLICY
-Last updated: 28 December 2026
+Last updated: 31 December 2026
 
 ChessCraft has no servers, accounts, ads or analytics. Its developer never receives your data.
 
 YOUR CHESS.COM USERNAME
 If you are signed in on chess.com, the extension reads your username from the page, so you don't have to type it. You
-can also type one in. When you open "Check my game", it is sent to chess.com (api.chess.com) over a secure
-connection, to get your public list of finished games. Nothing else about your account is read. As with any website, chess.com also sees your internet (IP) address. Its own privacy policy applies.
+can also type one in. When you open "Check my game", and when you finish a game against a person on
+chess.com, it is sent to chess.com (api.chess.com) over a secure connection, to get your public list of finished games, so
+that the newest ones can be checked on your computer before you open them. Nothing else about your account is read. As with any website, chess.com also sees your internet (IP) address. Its own privacy policy applies.
 
 YOUR GAMES
 Your username, recent games (including your opponents' usernames), your puzzle progress and rating, any games you played against the computer in an older version, the last board you had

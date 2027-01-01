@@ -7,11 +7,12 @@ import { POWERS, DEFAULT_POWER, powerFacts } from "./power.js";
 import { movesFor, needsLines } from "./human.js";
 import { listGames, savedGames, ago } from "./account.js";
 import { readBoard } from "./vision.js";
-import { RATINGS, rating, badge, shield, TICK, CROSS, rateGame, lossAt, winFor, isSacrifice } from "./rate.js";
-import { findOpening } from "./book.js";
+import { RATINGS, rating, badge, shield, TICK, CROSS, rateGame, winFor } from "./rate.js";
+import { checkGame, boardAt, FOUND } from "./check.js";
 import { explain } from "./why.js";
 import { play, playMove } from "./sound.js";
 import { TRICKS, parse, split, allPuzzles, clockPuzzle, isRight, fromGame } from "./puzzles.js";
+import { LINES, lineOf } from "./lines.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`); // names from the web are only ever text
@@ -373,6 +374,11 @@ function drawTricks() {
   const pic = { yours: '<img src="crew/detective.webp" alt="">', clock: `<span class="two-min">${heart.repeat(3)}<b>2:00</b></span>` };
   fill("tricks", Object.entries(TRICKS).map(([id, t]) => `<button data-trick="${id}"><i>${pic[id] || pieceSvg(t.pic)}</i><b>${t.name}</b><small>${t.note}</small></button>`).join(""));
 }
+const learned = () => store.get("puzzles", {}).open || []; // openings you played without a mistake or a hint
+function drawLines() {
+  fill("lines", ["w", "b"].map((c) => `<h3>You play ${side(c)}</h3>` + LINES.map(([color, name], n) => (color === c
+    ? `<button class="card" data-line="${n}"><span class="k ${c === "w" ? "w" : "bk"}">${pieceSvg(c + "k")}</span><b>${name}</b>${learned().includes(color + name) ? `<i class="known">${I.yes}<span class="sr">Learned</span></i>` : I.next}</button>` : "")).join("")).join(""));
+}
 
 const BULB = shield(`<g class="ln" transform="translate(4.500 4) scale(.62)">${I.hint.replace(/<\/?svg[^>]*>/g, "")}</g>`, "Hint", "bulb");
 const RUN = 120000; // Beat the clock: two minutes
@@ -385,6 +391,7 @@ async function setBoard(fens, moves, flipped, gentle, marks) {
   const g = game(), key = (fen) => fen.split(" ", 2).join(" "), on = (i) => key(g.getFEN()) === key(fens.at(i));
   if (!g?.load || !/^(\/[a-z]{2,3}(-[a-z]{2,4})?)?\/analysis\/?$/i.test(location.pathname)) return false;
   if (gentle && !fens.some((_, i) => on(i)) && !g.getFEN().startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w")) return false;
+  if (!moves.length) g.setOptions({ flipped }); // an opening starts on the board that may be there already
   if (!on(-1)) {
     if (moves.length && on(-2)) g.move({ ...moves.at(-1), animate: true });
     else try { g.undo(); } catch {} // a wrong move that is taken back
@@ -405,23 +412,25 @@ const puzzle = {
   // mode: a key of TRICKS. line: the puzzle as it's written in the file. log: the moves on the board. wrong: yours wasn't the answer.
   // over: null | "solved" | "gave". busy: the engine is looking at your move. them: who you played, if it's from your own game. n: which one it is in its list.
   // run: Beat the clock only, { left, lives, log, seen, on, over }
-  // paid: your first answer has been counted. gain: the points it gave or took
+  // paid: your first answer has been counted. gain: the points it gave or took. hint: it's on the board now. helped: you had one
   // onPage: it's on chess.com's own board, or on its way there. there: that board is ready. puts, done: how often we set it, and the last one that finished
-  c: new Chess(), log: [], moves: [], line: "", mode: "", them: "", n: 0, color: "w", wrong: false, busy: false, over: null, hint: false, run: null, timer: 0, beat: 0,
+  c: new Chess(), log: [], moves: [], line: "", mode: "", them: "", n: 0, color: "w", wrong: false, busy: false, over: null, hint: false, helped: false, run: null, timer: 0, beat: 0,
   paid: false, gain: 0, onPage: false, there: false, gentle: false, since: 0, late: 0, puts: 0, done: 0, marks: {},
   myTurn() { return !!this.line && !this.over && !this.wrong && !this.busy && !this.run?.over && this.c.turn() === this.color; },
   load(line, mode, them = "", over = null, n = 0) {
     const p = parse(line), c = new Chess(p.fen), log = over ? p.moves.map((u) => c.move(split(u))) : [];
     clearTimeout(this.timer);
-    Object.assign(this, p, { c, log, line, mode, them, over, n, wrong: false, busy: false, hint: false, paid: false, gain: 0 });
+    Object.assign(this, p, { c, log, line, mode, them, over, n, wrong: false, busy: false, hint: false, helped: false, paid: false, gain: 0 });
   },
   clear() { this.stop(); Object.assign(this, { line: "", mode: "", them: "", log: [], c: new Chess(), color: "w", over: null, wrong: false, busy: false, run: null }); },
   // picked: you chose it from the tiles, so chess.com goes to its analysis board if it isn't there yet
-  async next(mode, picked = false) {
+  // n: which opening
+  async next(mode, picked = false, n = this.n + 1) {
     const from = screen, all = await allPuzzles().catch(() => null);
     if (!all || screen !== from) return;
     this.clear(); this.mode = mode;
     if (mode === "clock") { this.run = { left: RUN, lives: 3, log: [], seen: new Set(), on: false, over: null }; this.deal(all); }
+    else if (mode === "open") this.load(lineOf(n % LINES.length), mode, "", null, n % LINES.length);
     else if (mode === "yours") {
       const [first] = store.get("mistakes", []);
       if (first) this.load(first.line, mode, first.them);
@@ -444,22 +453,30 @@ const puzzle = {
     if (this.mode === "yours") {
       const all = store.get("mistakes", []), it = all.find((o) => o.line === this.line);
       if (it) store.set("mistakes", [...all.filter((o) => o !== it), it]);
-    } else if (!this.run) store.set("puzzles", { ...store.get("puzzles", {}), [this.mode]: this.n + 1 });
+    } else if (!this.run && this.mode !== "open") store.set("puzzles", { ...store.get("puzzles", {}), [this.mode]: this.n + 1 });
   },
   // Points work like chess.com's: a puzzle above your level gives more and costs less. Only your first answer counts, and a hint halves it.
+  // Openings don't give any: you play them over and over. They get a tick in the list instead.
   score(ok) {
     if (this.run || this.paid) return;
+    if (this.mode === "open") {
+      const key = this.color + this.id;
+      this.paid = true;
+      if (ok && !this.helped && !learned().includes(key)) store.set("puzzles", { ...store.get("puzzles", {}), open: [...learned(), key] });
+      return;
+    }
     const now = store.get("points", 400), gap = ((this.rating || now) - now) / 400;
-    const d = Math.max(1, Math.round((ok && this.hint ? 10 : 20) / (1 + 10 ** (ok ? -gap : gap))));
+    const d = Math.max(1, Math.round((ok && this.helped ? 10 : 20) / (1 + 10 ** (ok ? -gap : gap))));
     this.paid = true; this.gain = ok ? d : Math.max(100 - now, -d); // never under 100
     store.set("points", now + this.gain);
   },
-  again() { this.load(this.line, this.mode, this.them, null, this.n); this.paid = true; this.resume(); }, // you know the answer by now
+  again() { this.load(this.line, this.mode, this.them, null, this.n); this.paid = this.mode !== "open"; this.resume(); }, // you know the answer by now
   resume() { board.orient(this.color === "w" ? "white" : "black"); this.update(); this.step(); },
-  // The other side's move plays itself. After "Give up", so does the answer.
+  // The other side's moves play themselves. After "Give up", so do yours.
   step() {
     clearTimeout(this.timer);
-    if (!this.line || this.log.length >= (this.over ? 2 : 1) || (this.onPage && !this.there)) return;
+    if (!this.line || this.wrong || this.busy || this.log.length >= this.moves.length || (this.onPage && !this.there)) return;
+    if (this.over ? this.over !== "gave" : this.c.turn() === this.color) return;
     this.timer = setTimeout(() => {
       if (screen !== "play") return; // resume() carries on
       const m = this.c.move(split(this.moves[this.log.length]));
@@ -469,9 +486,10 @@ const puzzle = {
     }, this.run ? 60 : 600);
   },
   async mine(from, to, promotion) {
-    const m = this.c.move({ from, to, promotion }), run = this.run;
+    const want = this.moves[this.log.length], m = this.c.move({ from, to, promotion }), run = this.run;
     this.log.push(m);
-    let ok = isRight(m, this.c, this.moves[1]);
+    let ok = isRight(m, this.c, want, this.trick);
+    if (ok && this.log.length < this.moves.length && !this.c.isCheckmate()) { this.hint = false; this.update([from, to]); return this.step(); } // right, and there's more to come
     if (!ok && this.mode === "yours") {
       this.busy = true; this.update([from, to]);
       ok = await this.asGood(m);
@@ -507,7 +525,7 @@ const puzzle = {
     this.c.undo(); this.log.pop(); this.wrong = false;
     this.update();
   },
-  help() { if (this.busy) return; this.undo(); if (this.myTurn()) { this.hint = true; this.update(); } },
+  help() { if (this.busy) return; this.undo(); if (this.myTurn()) { this.hint = this.helped = true; this.update(); } },
   quit() {
     if (this.run) return this.end("Run over");
     if (this.busy) return;
@@ -538,8 +556,8 @@ const puzzle = {
 
   update(slide) {
     if (screen !== "play") return; // resume() draws it when you come back
-    const l = this.log.at(-1), mark = this.wrong ? "bad" : this.over && this.log.length > 1 ? "good" : "";
-    const marks = mark ? { [l.from]: mark, [l.to]: mark } : this.hint && this.myTurn() ? { [this.moves[1].slice(0, 2)]: "hinted" } : {};
+    const l = this.log.at(-1), mark = this.wrong ? "bad" : l?.color === this.color && !this.busy ? "good" : "", next = this.moves[this.log.length];
+    const marks = mark ? { [l.from]: mark, [l.to]: mark } : this.hint && this.myTurn() ? { [next.slice(0, 2)]: "hinted", ...(this.mode === "open" && { [next.slice(2, 4)]: "hinted" }) } : {}; // nobody can guess an opening: show the whole move
     board.set(mapFromFen(this.c.fen()), { last: l && [l.from, l.to], check: checkSq(this.c), slide, marks, badge: mark && { sq: l.to, cls: mark, html: mark === "good" ? TICK : CROSS } });
     if (slide && !this.onPage) playMove(l.san); // chess.com's board makes its own sound
     this.run ? this.paintRun() : this.paint();
@@ -599,26 +617,31 @@ const puzzle = {
   words() {
     const t = TRICKS[this.mode], [a, b, say] = t.go, x = NAMES[this.piece], m = this.log.at(-1);
     if (!this.line) return ["Nothing", "yet.", "Check a game first."];
-    if (this.over === "gave") return ["There", "it is.", "That was the one. Next!"];
-    if (this.wrong) return ["Not", "that.", "Nope. Hit Undo and try again."];
+    const open = this.mode === "open", next = this.moves[this.log.length];
+    if (this.over === "gave") return ["There", "it is.", open ? "Watch, then start over." : "That was the one. Next!"];
+    if (this.wrong) return ["Not", "that.", open ? "Not in this opening. Hit Undo." : "Nope. Hit Undo and try again."];
     if (this.over && !this.c.isCheckmate() && this.mode === "yours") return [...t.won, explain({ before: m.before, move: m, cls: "best", best: m, last: this.log[0] })];
     if (this.over) { const [c, d, won] = (this.c.isCheckmate() ? TRICKS.mate : t).won; return [c, d, won(x)]; }
     if (this.busy) return [a, b, "Let me check…"];
-    return [a, b, this.hint ? `Psst. Look at your ${NAMES[this.c.get(this.moves[1].slice(0, 2)).type]}.` : say(x)];
+    if (this.hint) return [a, b, open ? `${moveWords(toMove(this.c, next))}.` : `Psst. Look at your ${NAMES[this.c.get(next.slice(0, 2)).type]}.`];
+    return [a, b, (this.log.length > 1 && t.then) || say(x)];
   },
   // what the pawn's words are about: an icon and a word or two
   state() {
     if (this.over) return this.over === "gave" ? ["", CROSS, "The answer"] : ["", TICK, "Solved"];
     if (this.wrong) return ["", CROSS, "Incorrect"];
+    if (this.log.at(-1)?.color === this.color && !this.busy) return ["", TICK, "Correct"]; // they're about to answer
     return this.hint ? ["", BULB, "Hint"] : [this.color, "", `${side(this.color)} to move`];
   },
   paint() {
     const [cls, icon, head] = this.state(), pts = this.wrong || this.over ? this.gain : 0;
     const [a, b, say] = this.words(), size = a.length > 6 ? 112 : 122; // as wide as the panel allows
+    const open = this.mode === "open", did = this.log.filter((m) => m.color === this.color).length - this.wrong;
+    const about = open ? `<span>${esc(this.id)}</span><b>${did}/${Math.ceil(this.moves.length / 2)}</b>` : `${this.them ? `<span>vs ${esc(this.them)}</span>` : ""}<b>Rating ${store.get("points", 400)}</b>`;
     const btns = !this.line ? `<button class="go" id="p-check">Check my game</button>`
-      : this.over ? `<button id="p-again">${I.undo}Start over</button><button class="go" id="p-next">${I.on}Next puzzle</button>`
+      : this.over ? `<button id="p-again">${I.undo}Start over</button><button class="go" id="p-next">${I.on}Next ${open ? "opening" : "puzzle"}</button>`
       : `<button id="p-undo" ${this.wrong ? "" : "disabled"}>${I.undo}Undo</button><button id="p-hint">${I.hint}Hint</button><button id="p-quit">${I.flag}Give up</button>`;
-    fill("foot", `<div class="pz"><div class="tell" data-say>${this.line ? `<span class="vs">${this.them ? `<span>vs ${esc(this.them)}</span>` : ""}<b>Rating ${store.get("points", 400)}</b>${pts ? `<b class="${pts > 0 ? "up" : "down"}">${pts > 0 ? "+" : "−"}${Math.abs(pts)}</b>` : ""}</span>` : ""}<b class="big" style="--size:${size}">${a} <em>${b}</em></b><div class="pal"><img src="crew/puzzle-pawn.webp" alt=""><small class="${say.length > 60 ? "long" : ""}">${this.line ? `<b class="st"><i aria-hidden="true" class="${cls}">${icon}</i>${head}</b>` : ""}<span>${esc(say)}</span></small></div></div><div class="btns${this.line ? "" : " one"}">${btns}</div></div>`);
+    fill("foot", `<div class="pz"><div class="tell" data-say>${this.line ? `<span class="vs">${about}${pts ? `<b class="${pts > 0 ? "up" : "down"}">${pts > 0 ? "+" : "−"}${Math.abs(pts)}</b>` : ""}</span>` : ""}<b class="big" style="--size:${size}">${a} <em>${b}</em></b><div class="pal"><img src="crew/puzzle-pawn.webp" alt=""><small class="${say.length > 60 ? "long" : ""}">${this.line ? `<b class="st"><i aria-hidden="true" class="${cls}">${icon}</i>${head}</b>` : ""}<span>${esc(say)}</span></small></div></div><div class="btns${this.line ? "" : " one"}">${btns}</div></div>`);
   },
   paintRun() {
     const r = this.run, n = this.solved(), last = r.log.slice(-8);
@@ -632,7 +655,6 @@ const puzzle = {
 // Your chess.com games, plus any you played against the computer here before puzzles took its place.
 let was = "w";
 const mine = { name: null, games: [], more: false, state: "", form: false, show: 20 }; // state: "" | loading | nobody | offline | busy
-const FOUND = 3; // goes up when games need checking again, because we look for more than we used to
 const checked = () => store.get("checked", {}); // game id -> what we found, so a game is only checked once
 const SAID = { won: "Beat", lost: "Lost to", drew: "Drew with" };
 const RESULT = { "You won!": "won", "It’s a draw": "drew" };
@@ -657,13 +679,18 @@ async function openPick(fresh = true, tried = null) {
   }
   took(name, await listGames(name));
 }
-function took(name, r) {
+async function took(name, r) {
   if (mine.name !== name) { if (!savedName()) chrome.storage.local.remove("sfl.mygames"); return; } // forgotten while this was on its way
   if (r.ok) Object.assign(mine, { label: r.name, games: r.games, more: r.more, state: "" });
   else mine.state = r.why;
-  if (r.ok && mine.trying) { mine.trying = null; store.set("me", { name: mine.name = r.name, typed: true }); }
+  const set = r.ok && mine.trying && store.set("me", { name: mine.name = r.name, typed: true });
+  if (r.ok) mine.trying = null;
   if (screen === "pick") drawPick();
+  await set;
+  if (embed && r.ok) checkSoon(); // the full page has its own engine, and one at a time is enough
 }
+// background.js has the newest games checked, or stops that when you're forgotten
+const checkSoon = () => chrome.runtime.sendMessage({ type: "check-soon" }).catch(() => {});
 async function older() {
   mine.show += 20;
   if (gameList().length >= mine.show || !mine.more) return drawPick();
@@ -678,14 +705,14 @@ function drawPick() {
     : `<p><span>Games by <b>${esc(mine.label || name.replace(/^.*\/(?=[^/?#]+)|[?#].*$/g, ""))}</b></span><button id="me-not">Not you?</button></p>`;
   const note = { offline: "Can’t reach chess.com right now.", busy: "chess.com is busy. Try again in a minute." }[state];
   const found = checked();
-  $("games").innerHTML = (note ? `<p class="note">${note}${mine.games.length ? " These are from last time." : ""}</p>` : "")
+  fill("games", (note ? `<p class="note">${note}${mine.games.length ? " These are from last time." : ""}</p>` : "")
     + list.slice(0, mine.show).map((g) => {
       const f = found[g.id + g.color], m = f?.miss.length, a = f?.acc?.[g.color], wow = f?.cls?.some((c, i) => c === "brilliant" && (i % 2 ? "b" : "w") === (/\[FEN "\S+ b /.test(g.pgn) ? { w: "b", b: "w" }[g.color] : g.color));
       return `<button class="card ${g.result}" data-game="${esc(g.id)}"><span class="k ${g.color === "w" ? "w" : "bk"}${g.result === "lost" ? " fell" : ""}">${pieceSvg(g.color + "k")}</span><span><b>${SAID[g.result]} ${esc(g.them)}</b><small>${ago(g.when)}${g.extra ? `, ${g.extra}` : g.moves ? `, ${g.moves} moves` : ""}${m === undefined ? "" : ` <em>${a == null ? "" : `${a}%, `}${m ? `${m} mistake${m > 1 ? "s" : ""}` : "no mistakes"}</em>`}${wow ? badge("brilliant") : ""}</small></span>${I.next}</button>`;
     }).join("")
     + (state === "loading" && !mine.games.length ? '<div class="card wait"></div>'.repeat(3) : "")
     + (!state && name && !form && !mine.games.length && !mine.more ? '<p class="note">No games yet. Play one on chess.com, then come back.</p>' : "")
-    + ((mine.more || list.length > mine.show) && !form ? `<button id="older" ${state === "loading" ? "disabled" : ""}>${state === "loading" ? "Getting more…" : "Older games"}</button>` : "");
+    + ((mine.more || list.length > mine.show) && !form ? `<button id="older" ${state === "loading" ? "disabled" : ""}>${state === "loading" ? "Getting more…" : "Older games"}</button>` : ""));
 }
 
 /* ------------------------------------------------------------ 4. read the board from a picture */
@@ -961,46 +988,21 @@ const review = {
     $("bottom").className = "strip"; fill("bottom", "");
     $("bar-was").hidden = true; $("moves").hidden = true;
     board.set(mapFromFen(moves[0].before));
-    const ev = (this.ev = []), n = moves.length, opening = findOpening(moves);
+    this.ev = [];
     fill("foot", `<div class="stack"><div class="prog"><i id="pr"></i></div><div class="helper"><img src="crew/detective.webp" alt=""></div></div>`);
-    const bar = (x) => { $("pr").style.width = 100 * x + "%"; };
     const here = () => id === this.id && screen === "review";
-    // the two best moves in the position before move k: the second one tells us if there was only one good move
-    const look = async (k, how) => {
-      const x = k < n ? chessOf(moves[k].before) : this.at(n);
-      if (x.isCheckmate()) return { mate: x.turn() === "w" ? -1 : 1, cp: 0 };
-      if (x.isGameOver()) return { cp: 0, mate: null };
-      const r = await ask(x.fen(), { multipv: 2, ...how });
+    const found = await checkGame(moves, color, async (fen, how) => {
+      const r = await ask(fen, how);
       if (!r && engineDead && here()) $("top").textContent = "The engine couldn’t start here";
-      if (!r || !here()) return null;
-      const [a, b] = r.lines, pv = a?.pv.slice(0, 10) || [];
-      return { cp: a?.cp ?? 0, mate: a?.mate ?? null, best: pv[0] || r.bestmove, pv, ...(b && { second: { cp: b.cp ?? 0, mate: b.mate ?? null } }) };
-    };
-    for (let k = 0; k <= n; k++) {
-      const e = await look(k, { depth: 13, movetime: 400 });
-      if (!e) return;
-      ev.push(e);
-      bar((0.75 * (k + 1)) / (n + 1));
-      if (k) { const m = moves[k - 1]; board.set(mapFromFen(m.after), { last: [m.from, m.to] }); setBar(e.cp, e.mate, m.san.endsWith("#") && "Checkmate"); }
-    }
-    // look harder at everything we're about to call bad or brilliant before saying so
-    $("top").textContent = "Double-checking…";
-    const { count, name } = await opening;
-    if (!here()) return;
-    const first = rateGame(moves, ev, count), again = new Set();
-    first.cls.forEach((c, k) => {
-      // a quick look often misjudges a sacrifice, so every one that might be good is looked at again
-      if (["brilliant", "great"].includes(c) || (lossAt(moves, ev, k) < 10 && isSacrifice(moves[k], true)) || (lossAt(moves, ev, k) >= (moves[k].color === color ? 5 : 8) && c !== "book")) again.add(k).add(k + 1);
+      return here() ? r : null;
+    }, (part, k, e) => {
+      if (!here()) return;
+      $("pr").style.width = 100 * part + "%";
+      if (k === undefined) $("top").textContent = "Double-checking…";
+      else if (k) { const m = moves[k - 1]; board.set(mapFromFen(m.after), { last: [m.from, m.to] }); setBar(e.cp, e.mate, m.san.endsWith("#") && "Checkmate"); }
     });
-    let done = 0;
-    for (const k of again) {
-      const e = await look(k, { depth: 18, movetime: k < n && moves[k].color === color ? 1000 : 700 });
-      if (!e) return;
-      ev[k] = e;
-      bar(0.75 + (0.25 * ++done) / again.size);
-    }
-    Object.assign(this, rateGame(moves, ev, count), { opening: name });
-    this.cls.forEach((c, k) => { if (moves[k].color === color && rating(c).bad) this.miss.push(k); });
+    if (!found || !here()) return;
+    Object.assign(this, found);
     if (key) {
       const all = { ...checked(), [key]: this.found() }, ids = Object.keys(all);
       ids.slice(0, -30).forEach((k) => delete all[k]);
@@ -1214,12 +1216,7 @@ const review = {
     const m = this.moves[this.i];
     return board.map[sq]?.[0] === m.color ? targets(chessOf(m.before), this.home(sq)) : targets(chessOf(m.after), sq);
   },
-  // the board before game move j, with the whole game behind it so repeated positions count
-  at(j) {
-    const c = chessOf(this.moves[0].before);
-    this.moves.slice(0, j).forEach((m) => c.move({ from: m.from, to: m.to, promotion: m.promotion }));
-    return c;
-  },
+  at(j) { return boardAt(this.moves, j); },
   // where a piece stood before the move on show
   home(sq) {
     const m = this.moves[this.i];
@@ -1358,7 +1355,7 @@ const review = {
 };
 
 /* ------------------------------------------------------------ screens */
-const TITLES = { home: "ChessCraft", best: "Best move", setup: "Puzzles", play: "Puzzles", pick: "Check my game", review: "Check my game", report: "Check my game", power: "Settings", who: "Best move", shot: "Use a picture" };
+const TITLES = { home: "ChessCraft", best: "Best move", setup: "Puzzles", lines: "Openings", play: "Puzzles", pick: "Check my game", review: "Check my game", report: "Check my game", power: "Settings", who: "Best move", shot: "Use a picture" };
 function show(s) {
   if (s !== "play") puzzle.leave(); // that ends a run on the clock
   hush(); review.pause(); clearTimeout(sayTimer);
@@ -1368,7 +1365,7 @@ function show(s) {
   if (!["best", "who", "shot"].includes(s)) shot.stop();
   const onBoard = ["best", "play", "review"].includes(s);
   $("panel").dataset.screen = s;
-  for (const k of ["home", "setup", "pick", "power", "who", "shot", "report"]) $("s-" + k).hidden = k !== s;
+  for (const k of ["home", "setup", "lines", "pick", "power", "who", "shot", "report"]) $("s-" + k).hidden = k !== s;
   $("s-board").hidden = !onBoard;
   $("title").textContent = TITLES[s];
   $("back").hidden = s === "home";
@@ -1378,6 +1375,7 @@ function show(s) {
   tip(s === "best" && !tipSeen ? "Drag a piece. Or tap one, then tap a square." : "");
   $("bar-was").hidden = true;
   if (s === "setup") drawTricks();
+  if (s === "lines") drawLines();
   if (s === "power") drawPower();
   if (s === "who") drawWho();
   const after = ["review", "report"].includes(from);
@@ -1397,6 +1395,7 @@ function show(s) {
     at.focus({ preventScroll: true });
   }
   if (!(s === "pick" && after)) scrollTo(0, 0);
+  if (s === "lines" && from === "play") $("lines").querySelector(`[data-line="${puzzle.n}"]`)?.scrollIntoView({ block: "center" }); // where you were in the list
   trail(s);
   tellPanel();
   keep();
@@ -1432,7 +1431,7 @@ const click = (id, fn) => $(id).addEventListener("click", fn);
 $("back").innerHTML = I.back + `<span>${icon('<path d="M19 12H6M11.500 6l-6 6 6 6"/>')}Back</span>`; $("gear").innerHTML = I.gear + "<span>Settings</span>"; $("undo").innerHTML = I.undo + "Undo"; $("flip").innerHTML = I.flip + "Flip";
 click("back", () => {
   if (screen === "shot") { shot.n++; if (shot.ui !== "ask") return shot.draw("ask"); return show(shot.from); }
-  show(screen === "review" ? (review.done ? "report" : "pick") : screen === "report" ? "pick" : screen === "who" ? "best" : screen === "play" ? "setup" : screen === "power" ? before : "home");
+  show(screen === "review" ? (review.done ? "report" : "pick") : screen === "report" ? "pick" : screen === "who" ? "best" : screen === "play" ? (puzzle.mode === "open" ? "lines" : "setup") : screen === "lines" ? "setup" : screen === "power" ? before : "home");
 });
 let before = "home"; // where Settings was opened
 click("gear", () => { before = screen; show("power"); });
@@ -1482,8 +1481,10 @@ click("s-home", (e) => { const s = e.target.closest("[data-go]")?.dataset.go; if
 });
 click("s-setup", (e) => {
   const mode = e.target.closest("[data-trick]")?.dataset.trick;
-  if (mode) puzzle.next(mode, true);
+  if (mode === "open") show("lines");
+  else if (mode) puzzle.next(mode, true);
 });
+click("lines", (e) => { const n = e.target.closest("[data-line]")?.dataset.line; if (n) puzzle.next("open", true, +n); });
 click("games", (e) => {
   if (e.target.closest("#older")) return older();
   const id = e.target.closest("[data-game]")?.dataset.game, g = id && gameList().find((x) => x.id === id);
@@ -1497,6 +1498,7 @@ async function forgetMe() {
   store.set("checked", pc(checked()));
   store.set("mistakes", store.get("mistakes", []).filter((o) => o.key?.startsWith("pc")));
   await store.set("me", { off: true }); // or chess.com's page would give the name right back
+  checkSoon();
   await chrome.storage.local.remove("sfl.mygames");
   dropGames(); openPick();
 }
@@ -1521,6 +1523,7 @@ chrome.storage.onChanged?.addListener((c, area) => { // the panel or the full pa
   if (c["sfl.me"] && !c["sfl.me"].newValue?.name) { dropGames(); if (screen === "pick") openPick(); } // "Forget me" on another ChessCraft page
   const typing = document.activeElement === $("me-name") && $("me-name").value;
   if (c["sfl.me"] && screen === "pick" && savedName() !== mine.name && !mine.form && !mine.trying && !typing) { document.activeElement?.blur(); openPick(); }
+  else if (c["sfl.checked"] && screen === "pick") drawPick(); // one was checked in the background: show how it went
 });
 click("other", () => { shot.from = "pick"; show("shot"); });
 

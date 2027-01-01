@@ -1,19 +1,19 @@
 // Puzzles from real games. assets/puzzles.txt is a small part of the Lichess puzzle database (public domain, CC0),
-// easiest first, one per line: trick,id,rating,position,moves,piece. The first move is the other side's, the second is yours.
-// piece: the one a fork wins, or the one that gets pinned. A mistake from your own games is written the same way.
+// easiest first, one per line: trick,id,rating,position,moves,piece. The first move is the other side's, the second is yours, and so on.
+// piece: the one a fork wins. An opening (lines.js) is written the same way: its name is the id, and piece is your side. A mistake from your own games is written the same way.
 
 // go and won: two lines in big letters, then what the pawn says. x is that piece's name
 export const TRICKS = {
   mate: { name: "Checkmate in 1", note: "End the game now", pic: "wr", go: ["Mate", "in 1.", () => "One move and it’s over. Can you find it?"], won: ["Check", "mate!", () => "Checkmate! Nice one."] },
   fork: { name: "Fork", note: "Attack two at once", pic: "wn", go: ["Fork", "them.", () => "Hit two pieces at once. Can you find it?"], won: ["Good", "fork.", (x) => `The ${x} is yours next.`] },
-  pin: { name: "Pin", note: "Freeze a piece", pic: "wb", go: ["Pin", "it.", (x) => `Freeze that ${x} where it stands.`], won: ["Nice", "pin.", () => "If it moves, the king is in check."] },
-  trap: { name: "Trap the queen", note: "Leave her no way out", pic: "wq", go: ["Trap the", "queen.", () => "Leave her no way out."], won: ["Got", "her.", () => "She can’t get away now."] },
+  open: { name: "Openings", note: "Learn the first moves", pic: "wp", go: ["Your", "move.", () => "What comes next?"], won: ["Nailed", "it.", () => "That’s the whole line."] },
+  trap: { name: "Trap the queen", note: "Leave her no way out", pic: "wq", go: ["Trap the", "queen.", () => "Leave her no way out."], then: "Now take her.", won: ["Got", "her.", () => "She had no way out."] },
   yours: { name: "From your games", note: "Moves you missed", go: ["Your", "game.", () => "You had something better here. Find it."], won: ["Got", "it."] },
   clock: { name: "Beat the clock", note: "3 lives. Go fast." },
 };
 export function parse(line) {
-  const [trick, , rating, fen, moves, piece] = line.split(",");
-  return { trick, rating: +rating, fen, moves: moves.split(" "), piece, color: fen.split(" ")[1] === "w" ? "b" : "w" };
+  const [trick, id, rating, fen, moves, piece] = line.split(",");
+  return { trick, id, rating: +rating, fen, moves: moves.split(" "), piece, color: trick === "open" ? piece : fen.split(" ")[1] === "w" ? "b" : "w" };
 }
 export const split = (uci) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
 
@@ -27,7 +27,8 @@ export function clockPuzzle(all, solved, seen) {
 }
 
 // Was that the answer? m: the chess.js move that was just made on c. Any checkmate counts, there can be more than one.
-export const isRight = (m, c, want) => m.lan === want || c.isCheckmate();
+// So does any way to take a trapped queen.
+export const isRight = (m, c, want, trick) => m.lan === want || c.isCheckmate() || (trick === "trap" && m.captured === "q");
 
 // The mistakes in a checked game, as puzzles: the position before the move that led there, that move, and what was better.
 export const fromGame = (moves, ev, miss) => miss.filter((k) => k && ev[k].best && ev[k].best !== moves[k].lan).map((k) => `yours,,,${moves[k - 1].before},${moves[k - 1].lan} ${ev[k].best},`);
